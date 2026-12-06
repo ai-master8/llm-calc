@@ -1,0 +1,2727 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>llama.cpp — Калькулятор параметров и визуализатор памяти</title>
+  <style>
+    :root {
+      --bg-app: #0b0f17;
+      --bg-panel: #121824;
+      --bg-card: #182030;
+      --bg-input: #0e141f;
+      --border: #263248;
+      --border-focus: #3b82f6;
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --vram-weights: #10b981;
+      --vram-kv: #06b6d4;
+      --vram-compute: #8b5cf6;
+      --vram-emb: #34d399;
+      --vram-overhead: #475569;
+
+      --ram-weights: #f59e0b;
+      --ram-kv: #fb923c;
+      --ram-compute: #a855f7;
+      --ram-os: #475569;
+
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      line-height: 1.4;
+      font-size: 13.5px;
+      min-height: 100vh;
+    }
+
+    @media (min-width: 1121px) {
+      body {
+        height: 100vh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+    }
+
+    /* Header */
+    header {
+      background: linear-gradient(180deg, #131b2b 0%, var(--bg-app) 100%);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .header-inner {
+      max-width: 1560px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #3b82f6, #10b981);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 15px;
+      color: #fff;
+      letter-spacing: -0.5px;
+      box-shadow: 0 4px 14px rgba(59, 130, 246, 0.3);
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .header-actions .btn {
+      padding: 7px 12px;
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+
+    .header-sep {
+      width: 1px;
+      height: 22px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      background: #212c42;
+      border-color: #3b4c6b;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      border-color: #3b82f6;
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(59, 130, 246, 0.25);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #1d4ed8, #2563eb);
+      transform: translateY(-1px);
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    /* Layout */
+    .container {
+      max-width: 1560px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 12px 18px;
+      display: grid;
+      grid-template-columns: 470px 1fr;
+      gap: 14px;
+      align-items: start;
+      flex: 1;
+      min-height: 0;
+    }
+
+    @media (min-width: 1121px) {
+      .inputs-col,
+      .viz-col {
+        height: 100%;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--border) transparent;
+        padding-right: 2px;
+      }
+    }
+
+    @media (max-width: 1120px) {
+      .container {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .input-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .input-tab-btn {
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+
+    .input-tab-btn:hover {
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    .input-tab-btn.active {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .bottom-split {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .bottom-split .panel {
+      margin-bottom: 0;
+    }
+
+    @media (max-width: 900px) {
+      .bottom-split {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.15);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    .badge-success {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border-color: rgba(16, 185, 129, 0.3);
+    }
+
+    .badge-warn {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+
+    .badge-danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+
+    /* Form Controls */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 10px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 5px;
+    }
+
+    .form-group > input,
+    .form-group > select,
+    .form-group > .toggle-row {
+      margin-top: auto;
+    }
+
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    label span.val-hint {
+      color: var(--text-primary);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="number"],
+    input[type="text"],
+    select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      color: var(--text-primary);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--border-focus);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 9px;
+      min-height: 35px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      cursor: pointer;
+      user-select: none;
+      gap: 8px;
+    }
+
+    .toggle-row span {
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.25;
+    }
+
+    .toggle-row small {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Summary Metrics */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 780px) {
+      .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 2px;
+    }
+
+    .metric-value {
+      font-size: 18px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .metric-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Memory Bars */
+    .mem-section {
+      margin-bottom: 10px;
+    }
+
+    .mem-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 5px;
+    }
+
+    .mem-title {
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mem-stats {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+    }
+
+    .mem-bar-outer {
+      width: 100%;
+      height: 22px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      overflow: hidden;
+      display: flex;
+      position: relative;
+    }
+
+    .mem-bar-outer.oom {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+    }
+
+    .mem-seg {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+      white-space: nowrap;
+      transition: width 0.25s ease;
+      position: relative;
+    }
+
+    .mem-seg:hover {
+      filter: brightness(1.15);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    /* Layer Map */
+    .layer-map-container {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .layer-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      margin-top: 6px;
+    }
+
+    .layer-cell {
+      width: 21px;
+      height: 22px;
+      border-radius: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 700;
+      cursor: default;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: transform 0.1s ease;
+      position: relative;
+      user-select: none;
+    }
+
+    .layer-cell:hover {
+      transform: scale(1.18);
+      z-index: 5;
+      border-color: #fff;
+    }
+
+    .layer-cell.gpu {
+      background: linear-gradient(180deg, var(--vram-weights) 68%, var(--vram-kv) 68%);
+      color: #06281e;
+    }
+
+    .layer-cell.gpu-no-kv {
+      background: var(--vram-weights);
+      color: #06281e;
+    }
+
+    .layer-cell.cpu {
+      background: linear-gradient(180deg, var(--ram-weights) 68%, var(--ram-kv) 68%);
+      color: #2b1700;
+    }
+
+    .layer-cell.moe-split {
+      background: linear-gradient(180deg, var(--vram-weights) 42%, var(--ram-weights) 42%, var(--ram-weights) 78%, var(--vram-kv) 78%);
+      color: #0b0f17;
+    }
+
+    .layer-cell.special-gpu {
+      width: auto;
+      padding: 0 7px;
+      background: var(--vram-emb);
+      color: #06281e;
+    }
+
+    .layer-cell.special-cpu {
+      width: auto;
+      padding: 0 7px;
+      background: var(--ram-weights);
+      color: #2b1700;
+    }
+
+    .layer-cell.oom-cell {
+      outline: 2px solid var(--danger);
+      outline-offset: 1px;
+    }
+
+    .layer-tooltip {
+      margin-top: 10px;
+      padding: 8px 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    /* CLI Box */
+    .cli-box {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-family: "Cascadia Code", "Fira Code", Consolas, Monaco, monospace;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .cli-flag { color: #60a5fa; }
+    .cli-val { color: #34d399; }
+    .cli-bin { color: #f472b6; font-weight: 700; }
+
+    /* Diagnostics */
+    .diag-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .diag-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      border-left: 3px solid;
+      background: var(--bg-card);
+    }
+
+    .diag-ok { border-color: var(--success); }
+    .diag-warn { border-color: var(--warning); }
+    .diag-err { border-color: var(--danger); background: rgba(239, 68, 68, 0.08); }
+
+    .sub-tabs {
+      display: flex;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Mobile & Tablet Responsiveness */
+    @media (max-width: 640px) {
+      body {
+        padding-bottom: 32px;
+      }
+
+      .header-inner {
+        padding: 12px;
+        gap: 10px;
+      }
+
+      .header-sep {
+        display: none;
+      }
+
+      .brand h1 {
+        font-size: 16px;
+      }
+
+      .brand p {
+        font-size: 11.5px;
+      }
+
+      .header-actions {
+        width: 100%;
+      }
+
+      .header-actions .btn {
+        flex: 1 1 calc(50% - 6px);
+        justify-content: center;
+        min-height: 40px;
+        font-size: 12px;
+        padding: 6px 8px;
+      }
+
+      .container {
+        padding: 12px 12px 0;
+        gap: 14px;
+      }
+
+      .panel {
+        padding: 14px;
+        margin-bottom: 14px;
+      }
+
+      .panel-header {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      #hwPreset,
+      #modelPreset {
+        width: 100% !important;
+      }
+
+      input[type="number"],
+      input[type="text"],
+      select {
+        font-size: 16px;
+        min-height: 40px;
+      }
+
+      .toggle-row {
+        min-height: 44px;
+        gap: 10px;
+      }
+
+      input[type="checkbox"] {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+      }
+
+      .metrics-grid {
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      .metric-card {
+        padding: 12px;
+      }
+
+      .metric-value {
+        font-size: 17px;
+      }
+
+      .mem-header {
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .layer-cell {
+        width: 28px;
+        height: 32px;
+        font-size: 10px;
+        touch-action: manipulation;
+      }
+
+      .layer-tooltip {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+
+      .cli-box {
+        font-size: 12px;
+        -webkit-overflow-scrolling: touch;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .input-tabs {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-icon">λ</div>
+      <div>
+        <h1>llama.cpp — Калькулятор инференса и памяти</h1>
+        <p>Подбор оптимальных параметров запуска и визуализация распределения слоев, KV-кэша и буферов</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-primary" id="btnAutoOptimize" title="Подобрать оптимальные параметры под текущее железо и модель">
+        ⚡ Автоподбор
+      </button>
+      <button class="btn" id="btnAutoQuant" title="Подобрать лучшее квантование и параметры, чтобы уместить модель в VRAM">
+        🎯 Подбор кванта
+      </button>
+      <span class="header-sep"></span>
+      <button class="btn" id="btnExportCfg" title="Сохранить все параметры в JSON-файл">
+        💾 Сохранить
+      </button>
+      <button class="btn" id="btnImportCfg" title="Загрузить параметры из JSON-файла">
+        📂 Загрузить
+      </button>
+      <input type="file" id="fileImportCfg" accept=".json,application/json" style="display:none;" />
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <!-- LEFT COLUMN: INPUTS -->
+  <div class="inputs-col">
+    <div class="input-tabs" id="inputTabs">
+      <button class="input-tab-btn" data-tab="tab-hw">🖥️ Железо</button>
+      <button class="input-tab-btn" data-tab="tab-model">🧠 Модель</button>
+      <button class="input-tab-btn active" data-tab="tab-infer">⚙️ Параметры</button>
+      <button class="input-tab-btn" data-tab="tab-sampling">🎚️ Сэмплинг</button>
+    </div>
+
+    <!-- Hardware Panel -->
+    <div class="panel hidden" id="tab-hw">
+      <div class="panel-header">
+        <div class="panel-title">🖥️ Аппаратные ресурсы</div>
+        <select id="hwPreset" style="width: 195px; padding: 4px 8px; font-size: 12px;">
+          <option value="custom">Пользовательское железо</option>
+          <option value="i5_13600kf_4080" selected>i5-13600KF + RTX 4080 (16 ГБ) + 32 ГБ DDR4</option>
+          <option value="rtx4090_64">RTX 4090 (24 ГБ) + 64 ГБ DDR5</option>
+          <option value="rtx3090x2_64">2× RTX 3090 (48 ГБ) + 64 ГБ</option>
+          <option value="rtx4060ti16_32">RTX 4060 Ti (16 ГБ) + 32 ГБ</option>
+          <option value="rtx3060_32">RTX 3060 (12 ГБ) + 32 ГБ DDR4</option>
+          <option value="rtx4060_16">Ноутбук RTX 4060 (8 ГБ) + 16 ГБ</option>
+          <option value="mac_m3max_64">MacBook M3 Max (64 ГБ Unified)</option>
+          <option value="mac_m2_16">Mac M2 (16 ГБ Unified)</option>
+          <option value="cpu_only_32">Только CPU (8 ядер) + 32 ГБ DDR4</option>
+        </select>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Бэкенд GPU</label>
+          <select id="gpuBackend">
+            <option value="cuda">CUDA (NVIDIA)</option>
+            <option value="vulkan">Vulkan (AMD/Intel/NVIDIA)</option>
+            <option value="rocm">ROCm / HIP (AMD)</option>
+            <option value="metal">Metal (Apple Silicon)</option>
+            <option value="cpu">Только CPU (без GPU)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Кол-во GPU</label>
+          <input type="number" id="gpuCount" min="0" max="8" value="1" />
+        </div>
+        <div class="form-group">
+          <label>VRAM на 1 GPU (ГБ)</label>
+          <input type="number" id="vramPerGpu" min="0" max="256" step="0.5" value="16" />
+        </div>
+        <div class="form-group">
+          <label>Пропуск. способ. VRAM (ГБ/с)</label>
+          <input type="number" id="vramBw" min="20" max="4000" step="10" value="717" />
+        </div>
+
+        <div class="form-group">
+          <label>Оперативная память RAM (ГБ)</label>
+          <input type="number" id="ramTotal" min="4" max="2048" step="1" value="32" />
+        </div>
+        <div class="form-group">
+          <label>Пропуск. способ. RAM (ГБ/с)</label>
+          <input type="number" id="ramBw" min="10" max="1000" step="5" value="57" />
+        </div>
+
+        <div class="form-group">
+          <label>Физ. ядра CPU</label>
+          <input type="number" id="cpuCores" min="1" max="256" value="14" />
+        </div>
+        <div class="form-group">
+          <label>Потоки CPU</label>
+          <input type="number" id="cpuThreads" min="1" max="512" value="20" />
+        </div>
+
+        <div class="form-group">
+          <label>Резерв VRAM под ОС (ГБ)</label>
+          <input type="number" id="vramReserve" min="0" max="8" step="0.1" value="1.0" />
+        </div>
+        <div class="form-group">
+          <label>Резерв RAM под ОС (ГБ)</label>
+          <input type="number" id="ramReserve" min="0.5" max="32" step="0.5" value="4.0" />
+        </div>
+
+        <div class="form-group full">
+          <label class="toggle-row">
+            <div>
+              <span>Объединенная память (Unified Memory)</span>
+              <small>Для Apple Silicon / APU: VRAM и RAM используют общий пул</small>
+            </div>
+            <input type="checkbox" id="unifiedMemory" />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Model Panel -->
+    <div class="panel hidden" id="tab-model">
+      <div class="panel-header">
+        <div class="panel-title">🧠 Архитектура модели</div>
+        <select id="modelPreset" style="width: 195px; padding: 4px 8px; font-size: 12px;">
+          <option value="llama3_8b">Llama 3.1 / 3.2 8B</option>
+          <option value="qwen25_14b">Qwen 2.5 / R1-Distill 14B</option>
+          <option value="gemma2_27b">Gemma 2 27B</option>
+          <option value="qwen25_32b">Qwen 2.5 / Coder 32B</option>
+          <option value="llama33_70b">Llama 3.3 70B</option>
+          <option value="qwen25_72b">Qwen 2.5 72B</option>
+          <option value="mixtral_8x7b">Mixtral 8x7B (MoE)</option>
+          <option value="qwen3_30b_a3b">Qwen3 30B-A3B (MoE)</option>
+          <option value="qwen4_35b_a3b" selected>Qwen4 35B-A3B (MoE)</option>
+          <option value="phi4_14b">Phi-4 14B</option>
+          <option value="custom">Своя модель (вручную)</option>
+        </select>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Параметры всего (B)</label>
+          <input type="number" id="paramsB" min="0.5" max="1000" step="0.1" value="35.0" />
+        </div>
+        <div class="form-group">
+          <label>Слоев (n_layer)</label>
+          <input type="number" id="nLayers" min="1" max="200" value="40" />
+        </div>
+        <div class="form-group">
+          <label>Hidden Dim (d_model)</label>
+          <input type="number" id="dModel" min="256" max="32768" step="128" value="2048" />
+        </div>
+        <div class="form-group">
+          <label>Attention Heads</label>
+          <input type="number" id="nHeads" min="1" max="256" value="16" />
+        </div>
+        <div class="form-group">
+          <label>KV Heads (GQA/MQA)</label>
+          <input type="number" id="nKvHeads" min="1" max="256" value="2" />
+        </div>
+        <div class="form-group">
+          <label>Head Dim</label>
+          <input type="number" id="headDim" min="32" max="512" step="16" value="256" />
+        </div>
+        <div class="form-group">
+          <label>Словарь (Vocab size)</label>
+          <input type="number" id="vocabSize" min="1000" max="500000" step="1000" value="248320" />
+        </div>
+        <div class="form-group">
+          <label>Тип архитектуры</label>
+          <select id="archType">
+            <option value="dense">Dense (плотная)</option>
+            <option value="moe" selected>MoE (Mixture of Experts)</option>
+          </select>
+        </div>
+
+        <div class="form-group" id="moeActiveGroup">
+          <label>Активные параметры (B)</label>
+          <input type="number" id="activeParamsB" min="0.5" max="200" step="0.1" value="3.0" />
+        </div>
+        <div class="form-group" id="moeRatioGroup">
+          <label>Доля весов экспертов (%)</label>
+          <input type="number" id="moeExpertShare" min="10" max="95" step="1" value="88" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Inference Parameters Panel -->
+    <div class="panel" id="tab-infer">
+      <div class="panel-header">
+        <div class="panel-title">⚙️ Параметры llama.cpp</div>
+        <span class="badge" id="quantBadge">UD-Q3_K_XL</span>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Квантование весов (GGUF)</label>
+          <select id="quantType">
+            <option value="UD-IQ1_S">UD-IQ1_S (~1.75 bpw, Unsloth)</option>
+            <option value="UD-IQ1_M">UD-IQ1_M (~1.95 bpw, Unsloth)</option>
+            <option value="UD-IQ2_XXS">UD-IQ2_XXS (~2.15 bpw, Unsloth)</option>
+            <option value="IQ2_XS">IQ2_XS (~2.31 bpw)</option>
+            <option value="UD-IQ2_M">UD-IQ2_M (~2.80 bpw, Unsloth)</option>
+            <option value="UD-IQ3_XXS">UD-IQ3_XXS (~3.25 bpw, Unsloth)</option>
+            <option value="Q2_K">Q2_K (~3.35 bpw)</option>
+            <option value="UD-Q2_K_XL">UD-Q2_K_XL (~3.45 bpw, Unsloth)</option>
+            <option value="IQ3_M">IQ3_M (~3.66 bpw)</option>
+            <option value="Q3_K_M">Q3_K_M (~3.91 bpw)</option>
+            <option value="UD-Q3_K_XL" selected>UD-Q3_K_XL (~4.12 bpw, Unsloth)</option>
+            <option value="IQ4_XS">IQ4_XS (~4.25 bpw)</option>
+            <option value="Q4_0">Q4_0 (~4.50 bpw)</option>
+            <option value="UD-IQ4_NL">UD-IQ4_NL (~4.55 bpw, Unsloth)</option>
+            <option value="Q4_K_S">Q4_K_S (~4.58 bpw)</option>
+            <option value="Q4_K_M">Q4_K_M (~4.85 bpw, баланс)</option>
+            <option value="UD-Q4_K_XL">UD-Q4_K_XL (~5.05 bpw, Unsloth)</option>
+            <option value="Q5_K_S">Q5_K_S (~5.54 bpw)</option>
+            <option value="Q5_K_M">Q5_K_M (~5.68 bpw)</option>
+            <option value="UD-Q5_K_XL">UD-Q5_K_XL (~5.85 bpw, Unsloth)</option>
+            <option value="Q6_K">Q6_K (~6.56 bpw)</option>
+            <option value="UD-Q6_K_XL">UD-Q6_K_XL (~6.75 bpw, Unsloth)</option>
+            <option value="Q8_0">Q8_0 (~8.50 bpw, макс. кач.)</option>
+            <option value="UD-Q8_K_XL">UD-Q8_K_XL (~8.65 bpw, Unsloth)</option>
+            <option value="F16">F16 (16.0 bpw)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>
+            <span>Контекст (KB / ×1024)</span>
+            <span class="val-hint" id="ctxTokensLabel">65 536</span>
+          </label>
+          <input type="number" id="ctxSizeK" list="ctxPresets" min="1" max="2048" step="1" value="64" />
+          <datalist id="ctxPresets">
+            <option value="2">2 KB (2 048)</option>
+            <option value="4">4 KB (4 096)</option>
+            <option value="8">8 KB (8 192)</option>
+            <option value="16">16 KB (16 384)</option>
+            <option value="32">32 KB (32 768)</option>
+            <option value="64">64 KB (65 536)</option>
+            <option value="128">128 KB (131 072)</option>
+            <option value="256">256 KB (262 144)</option>
+            <option value="512">512 KB (524 288)</option>
+            <option value="1024">1024 KB (1M)</option>
+          </datalist>
+        </div>
+
+        <div class="form-group full">
+          <label>
+            <span>Слоев на GPU (-ngl / --gpu-layers)</span>
+            <span class="val-hint" id="nglValLabel">40 / 40</span>
+          </label>
+          <input type="range" id="ngl" min="0" max="40" value="40" />
+        </div>
+
+        <div class="form-group">
+          <label>KV-кэш K (-ctk)</label>
+          <select id="kvTypeK">
+            <option value="f16">f16 (16-bit, без потерь)</option>
+            <option value="q8_0" selected>q8_0 (8-bit, -47% VRAM)</option>
+            <option value="q4_0">q4_0 (4-bit, -72% VRAM)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>KV-кэш V (-ctv)</label>
+          <select id="kvTypeV">
+            <option value="f16">f16 (16-bit, без потерь)</option>
+            <option value="q8_0" selected>q8_0 (8-bit, -47% VRAM)</option>
+            <option value="q4_0">q4_0 (4-bit, -72% VRAM)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Batch (-b)</label>
+          <select id="batchSize">
+            <option value="512">512</option>
+            <option value="1024">1024</option>
+            <option value="2048" selected>2048</option>
+            <option value="4096">4096</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>uBatch (-ub)</label>
+          <select id="ubatchSize">
+            <option value="128">128</option>
+            <option value="256">256</option>
+            <option value="512" selected>512</option>
+            <option value="1024">1024</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Потоки генерации (-t)</label>
+          <input type="number" id="threadsGen" min="1" max="256" value="8" />
+        </div>
+        <div class="form-group">
+          <label>Параллельных запросов (-np)</label>
+          <input type="number" id="nParallel" min="1" max="32" value="1" />
+        </div>
+        <div class="form-group">
+          <label>Уровень логов (-lv)</label>
+          <select id="logLevel">
+            <option value="0">0 (ошибки)</option>
+            <option value="1">1 (важное)</option>
+            <option value="2">2 (инфо)</option>
+            <option value="3" selected>3 (подробно)</option>
+            <option value="4">4 (отладка)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="toggle-row" title="Уменьшает compute-буфер и разрешает квантование KV-кэша">
+            <span>Flash Attention (-fa)</span>
+            <input type="checkbox" id="flashAttn" checked />
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label class="toggle-row" title="Держит весь KV-кэш в RAM, освобождая VRAM под слои">
+            <span>KV-кэш в RAM (-nkvo)</span>
+            <input type="checkbox" id="noKvOffload" />
+          </label>
+        </div>
+        <div class="form-group">
+          <label class="toggle-row" title="Загружает модель напрямую в RAM без mmap">
+            <span>Без mmap (--no-mmap)</span>
+            <input type="checkbox" id="noMmap" />
+          </label>
+        </div>
+
+        <div class="form-group" id="moeOffloadRow">
+          <label class="toggle-row" title="Attention и общие слои на GPU, тяжелые FFN-эксперты в RAM (--cpu-moe)">
+            <span>MoE в RAM (--cpu-moe)</span>
+            <input type="checkbox" id="moeCpuExperts" />
+          </label>
+        </div>
+        <div class="form-group">
+          <label class="toggle-row" title="Учитывает доп. MTP-слой (~1 слой) и включает --spec-type draft-mtp">
+            <span>MTP (draft-mtp)</span>
+            <input type="checkbox" id="useMtp" />
+          </label>
+        </div>
+
+        <div class="form-group full" id="nCpuMoeGroup" style="display:none;">
+          <label>
+            <span>Слоев MoE в RAM (--n-cpu-moe)</span>
+            <span class="val-hint" id="nCpuMoeLabel">40 / 40</span>
+          </label>
+          <input type="range" id="nCpuMoe" min="1" max="40" step="1" value="40" />
+        </div>
+
+        <div class="form-group" id="moeCacheMibGroup" style="display:none;">
+          <label>MoE кэш (--moe-cache-mib)</label>
+          <input type="number" id="moeCacheMib" min="0" max="131072" step="512" value="0" />
+        </div>
+        <div class="form-group" id="moeCacheShareGroup" style="display:none;">
+          <label>Промахи CPU (--moe-cache-cpu-share)</label>
+          <input type="number" id="moeCacheCpuShare" min="0" max="1" step="0.05" value="0" />
+        </div>
+
+        <div class="form-group" id="mtpDraftMaxGroup" style="display:none;">
+          <label>Глубина MTP (--spec-draft-n-max)</label>
+          <input type="number" id="mtpDraftMax" min="1" max="16" step="1" value="1" />
+        </div>
+        <div class="form-group">
+          <label class="toggle-row" title="Визуальный/аудио энкодер (--mmproj) и буфер изображений">
+            <span>Мультимодальность (mmproj)</span>
+            <input type="checkbox" id="useMmproj" checked />
+          </label>
+        </div>
+
+        <div class="form-group" id="mmprojSizeGroup">
+          <label>Размер mmproj (ГБ)</label>
+          <input type="number" id="mmprojSizeGB" min="0.1" max="10" step="0.05" value="0.85" />
+        </div>
+        <div class="form-group" id="mmprojOffloadGroup">
+          <label class="toggle-row" title="--no-mmproj-offload: оставляет mmproj в RAM">
+            <span>mmproj в RAM</span>
+            <input type="checkbox" id="noMmprojOffload" />
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label class="toggle-row" title="Автоподгонка слоев, -ot и контекста под свободную VRAM (--fit)">
+            <span>Автоподгонка (--fit)</span>
+            <input type="checkbox" id="fitMode" />
+          </label>
+        </div>
+        <div class="form-group">
+          <label class="toggle-row" title="Держит массивные таблицы эмбеддингов в RAM/SSD вместо VRAM (-ot per_layer_token_embd=CPU)">
+            <span>PLE/Engram в CPU (-ot)</span>
+            <input type="checkbox" id="pleCpu" checked />
+          </label>
+        </div>
+
+        <div class="form-group" id="fitTargetGroup" style="display:none;">
+          <label>Запас VRAM (--fit-target, МБ)</label>
+          <input type="number" id="fitTarget" min="128" max="8192" step="128" value="1024" />
+        </div>
+        <div class="form-group" id="fitCtxGroup" style="display:none;">
+          <label>Мин. контекст (--fit-ctx, KB)</label>
+          <input type="number" id="fitCtxK" min="1" max="2048" step="1" value="64" />
+        </div>
+
+        <div class="form-group">
+          <label>Ленивая загрузка (--lazy-mode)</label>
+          <select id="lazyMode">
+            <option value="auto">auto</option>
+            <option value="on" selected>on (стриминг с SSD)</option>
+            <option value="off">off</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Кэш промптов (--cache-ram, МиБ)</label>
+          <input type="number" id="cacheRamMib" min="0" max="131072" step="512" value="4096" />
+        </div>
+
+        <div class="form-group full">
+          <label>Приоритет процесса (--prio)</label>
+          <select id="prio">
+            <option value="-1">-1 (Low — низкий)</option>
+            <option value="0">0 (Normal — обычный)</option>
+            <option value="1">1 (Medium — выше среднего)</option>
+            <option value="2" selected>2 (High — высокий)</option>
+            <option value="3">3 (Realtime — реального времени)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sampling Parameters Panel -->
+    <div class="panel hidden" id="tab-sampling">
+      <div class="panel-header">
+        <div class="panel-title">🎚️ Параметры сэмплинга</div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Temperature (--temp)</label>
+          <input type="number" id="temp" min="0" max="2" step="0.05" value="1.0" />
+        </div>
+        <div class="form-group">
+          <label>Top-P (--top-p)</label>
+          <input type="number" id="topP" min="0" max="1" step="0.01" value="0.95" />
+        </div>
+        <div class="form-group">
+          <label>Top-K (--top-k)</label>
+          <input type="number" id="topK" min="0" max="200" step="1" value="20" />
+        </div>
+        <div class="form-group">
+          <label>Min-P (--min-p)</label>
+          <input type="number" id="minP" min="0" max="1" step="0.01" value="0.0" />
+        </div>
+        <div class="form-group">
+          <label>Presence Penalty (--presence-penalty)</label>
+          <input type="number" id="presencePenalty" min="-2" max="2" step="0.05" value="0.0" />
+        </div>
+        <div class="form-group">
+          <label>Repeat Penalty (--repeat-penalty)</label>
+          <input type="number" id="repeatPenalty" min="0" max="2" step="0.05" value="1.0" />
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT COLUMN: VISUALIZATION & OUTPUT -->
+  <div class="viz-col">
+
+    <!-- Top KPI Cards -->
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-label">Занято VRAM</div>
+        <div class="metric-value" id="kpiVram">—</div>
+        <div class="metric-sub" id="kpiVramSub">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Занято RAM</div>
+        <div class="metric-value" id="kpiRam">—</div>
+        <div class="metric-sub" id="kpiRamSub">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Размер KV-кэша</div>
+        <div class="metric-value" id="kpiKv">—</div>
+        <div class="metric-sub" id="kpiKvSub">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Оценка скорости (TG)</div>
+        <div class="metric-value" id="kpiSpeed">—</div>
+        <div class="metric-sub" id="kpiSpeedSub">—</div>
+      </div>
+    </div>
+
+    <!-- Memory Distribution Bars -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">📊 Распределение памяти (VRAM и RAM)</div>
+        <span class="badge" id="statusBadge">Проверка...</span>
+      </div>
+
+      <!-- VRAM Bar -->
+      <div class="mem-section" id="vramSection">
+        <div class="mem-header">
+          <div class="mem-title" id="vramBarTitle">VRAM (Видеопамять GPU)</div>
+          <div class="mem-stats" id="vramStatsText">0 / 24 ГБ</div>
+        </div>
+        <div class="mem-bar-outer" id="vramBar"></div>
+        <div class="legend" id="vramLegend"></div>
+      </div>
+
+      <!-- RAM Bar -->
+      <div class="mem-section" id="ramSection" style="margin-bottom: 0;">
+        <div class="mem-header">
+          <div class="mem-title" id="ramBarTitle">RAM (Оперативная память)</div>
+          <div class="mem-stats" id="ramStatsText">0 / 64 ГБ</div>
+        </div>
+        <div class="mem-bar-outer" id="ramBar"></div>
+        <div class="legend" id="ramLegend"></div>
+      </div>
+    </div>
+
+    <!-- Layer-by-Layer Map -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">🧱 Послойная карта распределения (Слои + KV-кэш)</div>
+        <div class="legend" style="margin-top:0;">
+          <div class="legend-item"><span class="dot" style="background:var(--vram-weights)"></span>Веса + KV (VRAM)</div>
+          <div class="legend-item"><span class="dot" style="background:var(--ram-weights)"></span>Веса + KV (RAM)</div>
+          <div class="legend-item" id="legendMoe" style="display:none;"><span class="dot" style="background:linear-gradient(180deg, var(--vram-weights) 50%, var(--ram-weights) 50%)"></span>Attn VRAM / Эксперты RAM</div>
+        </div>
+      </div>
+
+      <div class="layer-map-container">
+        <div style="font-size:12px; color:var(--text-secondary); display:flex; justify-content:space-between;">
+          <span>Наведите курсор на блок слоя для подробностей</span>
+          <span id="layerSizeSummary">1 слой: — МБ</span>
+        </div>
+        <div class="layer-grid" id="layerGrid"></div>
+        <div class="layer-tooltip" id="layerTooltip">
+          <span>Наведите на любой блок (`Emb`, `L0..LN`, `Out`), чтобы увидеть точный вес слоя и KV-кэша.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-split">
+      <!-- Diagnostics & Recommendations -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🩺 Диагностика</div>
+        </div>
+        <div class="diag-list" id="diagList"></div>
+      </div>
+
+      <!-- Command Generator -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">💻 Команда запуска</div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <div class="sub-tabs">
+              <button class="tab-btn active" data-bin="llama-server">server</button>
+              <button class="tab-btn" data-bin="llama-cli">cli</button>
+            </div>
+            <button class="btn btn-sm" id="btnCopyCmd">📋 Копировать</button>
+          </div>
+        </div>
+        <div class="cli-box" id="cliOutput"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function() {
+  // === PRESETS ===
+  const HW_PRESETS = {
+    i5_13600kf_4080: { backend: 'cuda', gpuCount: 1, vramPerGpu: 16, vramBw: 717, ramTotal: 32, ramBw: 57, cores: 14, threads: 20, vramRes: 1.0, ramRes: 4.0, unified: false },
+    rtx4090_64: { backend: 'cuda', gpuCount: 1, vramPerGpu: 24, vramBw: 1008, ramTotal: 64, ramBw: 96, cores: 12, threads: 24, vramRes: 0.8, ramRes: 4.0, unified: false },
+    rtx3090x2_64: { backend: 'cuda', gpuCount: 2, vramPerGpu: 24, vramBw: 936, ramTotal: 64, ramBw: 64, cores: 16, threads: 32, vramRes: 1.0, ramRes: 4.0, unified: false },
+    rtx4060ti16_32: { backend: 'cuda', gpuCount: 1, vramPerGpu: 16, vramBw: 288, ramTotal: 32, ramBw: 64, cores: 8, threads: 16, vramRes: 0.7, ramRes: 4.0, unified: false },
+    rtx3060_32: { backend: 'cuda', gpuCount: 1, vramPerGpu: 12, vramBw: 360, ramTotal: 32, ramBw: 50, cores: 6, threads: 12, vramRes: 0.6, ramRes: 3.5, unified: false },
+    rtx4060_16: { backend: 'cuda', gpuCount: 1, vramPerGpu: 8, vramBw: 272, ramTotal: 16, ramBw: 64, cores: 8, threads: 16, vramRes: 0.6, ramRes: 3.5, unified: false },
+    mac_m3max_64: { backend: 'metal', gpuCount: 1, vramPerGpu: 64, vramBw: 400, ramTotal: 64, ramBw: 400, cores: 16, threads: 16, vramRes: 0.0, ramRes: 8.0, unified: true },
+    mac_m2_16: { backend: 'metal', gpuCount: 1, vramPerGpu: 16, vramBw: 100, ramTotal: 16, ramBw: 100, cores: 8, threads: 8, vramRes: 0.0, ramRes: 4.5, unified: true },
+    cpu_only_32: { backend: 'cpu', gpuCount: 0, vramPerGpu: 0, vramBw: 50, ramTotal: 32, ramBw: 50, cores: 8, threads: 16, vramRes: 0.0, ramRes: 4.0, unified: false }
+  };
+
+  const MODEL_PRESETS = {
+    llama3_8b:    { paramsB: 8.03, layers: 32, dModel: 4096, nHeads: 32, nKvHeads: 8, headDim: 128, vocab: 128256, arch: 'dense', activeB: 8.03, moeShare: 0 },
+    qwen25_14b:   { paramsB: 14.77, layers: 48, dModel: 5120, nHeads: 40, nKvHeads: 8, headDim: 128, vocab: 152064, arch: 'dense', activeB: 14.77, moeShare: 0 },
+    phi4_14b:     { paramsB: 14.66, layers: 40, dModel: 5120, nHeads: 40, nKvHeads: 10, headDim: 128, vocab: 100352, arch: 'dense', activeB: 14.66, moeShare: 0 },
+    gemma2_27b:   { paramsB: 27.23, layers: 46, dModel: 4608, nHeads: 32, nKvHeads: 16, headDim: 128, vocab: 256000, arch: 'dense', activeB: 27.23, moeShare: 0, tied: true },
+    qwen25_32b:   { paramsB: 32.76, layers: 64, dModel: 5120, nHeads: 40, nKvHeads: 8, headDim: 128, vocab: 152064, arch: 'dense', activeB: 32.76, moeShare: 0 },
+    llama33_70b:  { paramsB: 70.55, layers: 80, dModel: 8192, nHeads: 64, nKvHeads: 8, headDim: 128, vocab: 128256, arch: 'dense', activeB: 70.55, moeShare: 0 },
+    qwen25_72b:   { paramsB: 72.71, layers: 80, dModel: 8192, nHeads: 64, nKvHeads: 8, headDim: 128, vocab: 152064, arch: 'dense', activeB: 72.71, moeShare: 0 },
+    mixtral_8x7b: { paramsB: 46.70, layers: 32, dModel: 4096, nHeads: 32, nKvHeads: 8, headDim: 128, vocab: 32000, arch: 'moe', activeB: 12.9, moeShare: 86 },
+    qwen3_30b_a3b:{ paramsB: 30.53, layers: 48, dModel: 2048, nHeads: 32, nKvHeads: 4, headDim: 128, vocab: 151936, arch: 'moe', activeB: 3.3, moeShare: 88 },
+    qwen4_35b_a3b:{ paramsB: 35.0, layers: 40, dModel: 2048, nHeads: 16, nKvHeads: 2, headDim: 256, vocab: 248320, arch: 'moe', activeB: 3.0, moeShare: 88, kvRatio: 0.25 }
+  };
+
+  // Average bits per weight (bpw) including quantization block scales/headers
+  const QUANT_BPW = {
+    'UD-IQ1_S':   1.75,
+    'UD-IQ1_M':   1.95,
+    'UD-IQ2_XXS': 2.15,
+    IQ2_XS:       2.31,
+    'UD-IQ2_M':   2.80,
+    'UD-IQ3_XXS': 3.25,
+    Q2_K:         3.35,
+    'UD-Q2_K_XL': 3.45,
+    IQ3_M:        3.66,
+    Q3_K_M:       3.91,
+    'UD-Q3_K_XL': 4.12,
+    IQ4_XS:       4.25,
+    Q4_0:         4.50,
+    'UD-IQ4_NL':  4.55,
+    Q4_K_S:       4.58,
+    Q4_K_M:       4.85,
+    'UD-Q4_K_XL': 5.05,
+    Q5_K_S:       5.54,
+    Q5_K_M:       5.68,
+    'UD-Q5_K_XL': 5.85,
+    Q6_K:         6.56,
+    'UD-Q6_K_XL': 6.75,
+    Q8_0:         8.50,
+    'UD-Q8_K_XL': 8.65,
+    F16:          16.00
+  };
+
+  // KV Cache bytes per element (including block scale overhead for quantized KV)
+  const KV_BYTES = {
+    f16:  2.0,
+    q8_0: 1.0625, // 34 bytes / 32 elements
+    q4_0: 0.5625  // 18 bytes / 32 elements
+  };
+
+  // === DOM HELPERS ===
+  const $ = id => document.getElementById(id);
+  let activeBin = 'llama-server';
+  let activeKvRatio = 0.25;
+  let activeTiedEmb = false;
+  const escHtml = str => String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function getNum(id, fallback = 0) {
+    const v = parseFloat($(id).value);
+    return Number.isFinite(v) ? v : fallback;
+  }
+
+  function fmtGB(gb) {
+    return gb.toFixed(2) + ' ГБ';
+  }
+
+  function fmtMB(mb) {
+    return mb >= 1024 ? (mb / 1024).toFixed(2) + ' ГБ' : Math.round(mb) + ' МБ';
+  }
+
+  // === CORE CALCULATION ===
+  function readState() {
+    const backend = $('gpuBackend').value;
+    const gpuCount = backend === 'cpu' ? 0 : Math.max(0, Math.round(getNum('gpuCount', 1)));
+    const unified = $('unifiedMemory').checked;
+
+    const totalRam = Math.max(1, getNum('ramTotal', 32));
+    const ramReserve = Math.max(0, getNum('ramReserve', 4));
+
+    let totalVram = 0;
+    let vramReserve = 0;
+    if (gpuCount > 0) {
+      if (unified) {
+        // Unified memory shares pool with RAM
+        totalVram = totalRam;
+        vramReserve = 0;
+      } else {
+        totalVram = gpuCount * Math.max(0, getNum('vramPerGpu', 24));
+        vramReserve = Math.max(0, getNum('vramReserve', 0.8));
+      }
+    }
+
+    const nLayers = Math.max(1, Math.round(getNum('nLayers', 64)));
+    const nglInput = $('ngl');
+    nglInput.max = nLayers;
+    const nCpuMoeInput = $('nCpuMoe');
+    nCpuMoeInput.max = nLayers;
+    let ngl = Math.min(nLayers, Math.max(0, Math.round(getNum('ngl', nLayers))));
+    if (gpuCount === 0) ngl = 0;
+
+    return {
+      backend,
+      gpuCount,
+      unified,
+      totalVram,
+      vramReserve,
+      vramBw: Math.max(10, getNum('vramBw', 1000)),
+      totalRam,
+      ramReserve,
+      ramBw: Math.max(10, getNum('ramBw', 80)),
+      cpuCores: Math.max(1, Math.round(getNum('cpuCores', 8))),
+      cpuThreads: Math.max(1, Math.round(getNum('cpuThreads', 16))),
+
+      paramsB: Math.max(0.1, getNum('paramsB', 32)),
+      nLayers,
+      dModel: Math.max(128, Math.round(getNum('dModel', 5120))),
+      nHeads: Math.max(1, Math.round(getNum('nHeads', 40))),
+      nKvHeads: Math.max(1, Math.round(getNum('nKvHeads', 8))),
+      headDim: Math.max(16, Math.round(getNum('headDim', 128))),
+      vocabSize: Math.max(1000, Math.round(getNum('vocabSize', 152064))),
+      archType: $('archType').value,
+      activeParamsB: Math.max(0.1, getNum('activeParamsB', 3.3)),
+      moeExpertShare: Math.min(95, Math.max(10, getNum('moeExpertShare', 82))) / 100,
+      kvRatio: activeKvRatio,
+      tied: activeTiedEmb,
+
+      quantType: $('quantType').value,
+      ctxSizeK: Math.max(1, getNum('ctxSizeK', 64)),
+      ctxSize: Math.round(Math.max(1, getNum('ctxSizeK', 64)) * 1024),
+      ngl,
+      kvTypeK: $('kvTypeK').value,
+      kvTypeV: $('kvTypeV').value,
+      batchSize: Math.max(32, Math.round(getNum('batchSize', 2048))),
+      ubatchSize: Math.max(32, Math.round(getNum('ubatchSize', 512))),
+      threadsGen: Math.max(1, Math.round(getNum('threadsGen', 8))),
+      nParallel: Math.max(1, Math.round(getNum('nParallel', 1))),
+      logLevel: Math.max(0, Math.round(getNum('logLevel', 3))),
+      flashAttn: $('flashAttn').checked,
+      noKvOffload: $('noKvOffload').checked,
+      moeCpuExperts: $('moeCpuExperts').checked && $('archType').value === 'moe',
+      nCpuMoe: ($('moeCpuExperts').checked && $('archType').value === 'moe') ? Math.min(nLayers, Math.max(1, Math.round(getNum('nCpuMoe', nLayers)))) : 0,
+      moeCacheMib: ($('moeCpuExperts').checked && $('archType').value === 'moe') ? Math.max(0, Math.round(getNum('moeCacheMib', 0))) : 0,
+      moeCacheCpuShare: ($('moeCpuExperts').checked && $('archType').value === 'moe') ? Math.min(1, Math.max(0, getNum('moeCacheCpuShare', 0))) : 0,
+      fitMode: $('fitMode').checked,
+      fitTarget: Math.max(0, Math.round(getNum('fitTarget', 1024))),
+      fitCtxK: Math.max(1, getNum('fitCtxK', 4)),
+      pleCpu: $('pleCpu').checked,
+      lazyMode: $('lazyMode').value,
+      cacheRamMib: Math.max(0, Math.round(getNum('cacheRamMib', 4096))),
+      prio: Math.min(3, Math.max(-1, Math.round(getNum('prio', 2)))),
+      useMtp: $('useMtp').checked,
+      mtpDraftMax: Math.max(1, Math.round(getNum('mtpDraftMax', 1))),
+      useMmproj: $('useMmproj').checked,
+      mmprojSizeGB: Math.max(0.1, getNum('mmprojSizeGB', 0.85)),
+      noMmprojOffload: $('noMmprojOffload').checked,
+      noMmap: $('noMmap').checked,
+      temp: Math.max(0, getNum('temp', 1.0)),
+      topP: Math.min(1, Math.max(0, getNum('topP', 0.95))),
+      topK: Math.max(0, Math.round(getNum('topK', 20))),
+      minP: Math.min(1, Math.max(0, getNum('minP', 0.0))),
+      presencePenalty: getNum('presencePenalty', 0.0),
+      repeatPenalty: Math.max(0, getNum('repeatPenalty', 1.0))
+    };
+  }
+
+  function calculateMemory(s) {
+    const bpw = QUANT_BPW[s.quantType] || 4.85;
+
+    // 1. Model Weights breakdown (in GB, using 1024^3 = GiB as standard in OS/VRAM)
+    const GIB = 1024 ** 3;
+    const totalParams = s.paramsB * 1e9;
+
+    // Embedding + Output Head parameters (often Q6_K/Q8_0 in GGUF, ~6.5 bpw avg)
+    const embParams = s.vocabSize * s.dModel;
+    const outParams = s.tied ? 0 : (s.vocabSize * s.dModel);
+    const nonLayerParams = Math.min(totalParams * 0.35, embParams + outParams);
+    const layerParamsTotal = Math.max(totalParams * 0.5, totalParams - nonLayerParams);
+
+    const embBpw = Math.max(bpw, 6.5);
+    const embBytes = embParams * (embBpw / 8);
+    const outBytes = outParams * (embBpw / 8);
+    const allLayersBytes = layerParamsTotal * (bpw / 8);
+    const oneLayerBytes = allLayersBytes / s.nLayers;
+
+    // 2. KV Cache (--ctx-size is shared across --parallel slots in llama-server; recurrent state scales per slot)
+    const effectiveKvK = s.flashAttn ? s.kvTypeK : 'f16';
+    const effectiveKvV = s.flashAttn ? s.kvTypeV : 'f16';
+    const kvBytesPerTokenPerLayer = s.nKvHeads * s.headDim * (KV_BYTES[effectiveKvK] + KV_BYTES[effectiveKvV]);
+    const oneLayerKvBytes = kvBytesPerTokenPerLayer * s.ctxSize * s.kvRatio;
+    const recurrentStateBytes = s.kvRatio < 1.0 ? (0.08 * GIB * s.nParallel) : 0;
+    const totalKvBytes = (oneLayerKvBytes * s.nLayers) + recurrentStateBytes;
+
+    // 3. Distribution across GPU (VRAM) and CPU (RAM)
+    let vramWeightsBytes = 0;
+    let ramWeightsBytes = 0;
+    let vramEmbOutBytes = 0;
+    let ramEmbOutBytes = 0;
+
+    if (s.ngl > 0) {
+      // Output head (index n_layer) goes to GPU only on full offload; token_embd stays on CPU if partial, pleCpu, or lazyMode
+      if (s.ngl === s.nLayers) {
+        vramEmbOutBytes += outBytes;
+        if (!s.pleCpu) {
+          vramEmbOutBytes += embBytes;
+        } else {
+          ramEmbOutBytes += (s.lazyMode === 'on' && !s.noMmap) ? embBytes * 0.15 : embBytes;
+        }
+      } else {
+        ramEmbOutBytes += outBytes + ((s.lazyMode === 'on' && !s.noMmap) ? embBytes * 0.15 : embBytes);
+      }
+
+      if (s.moeCpuExperts) {
+        // First (ngl - nCpuMoe) layers keep all weights on GPU; last nCpuMoe GPU-offloaded layers keep Attention on GPU & Experts in RAM
+        const cpuMoeOnGpu = Math.min(s.ngl, s.nCpuMoe);
+        const fullGpuLayers = Math.max(0, s.ngl - cpuMoeOnGpu);
+        const gpuFraction = 1 - s.moeExpertShare;
+        vramWeightsBytes = (fullGpuLayers * oneLayerBytes) + (cpuMoeOnGpu * oneLayerBytes * gpuFraction);
+        ramWeightsBytes = (cpuMoeOnGpu * oneLayerBytes * s.moeExpertShare) + ((s.nLayers - s.ngl) * oneLayerBytes);
+      } else {
+        vramWeightsBytes = s.ngl * oneLayerBytes;
+        ramWeightsBytes = (s.nLayers - s.ngl) * oneLayerBytes;
+      }
+    } else {
+      ramEmbOutBytes = embBytes + outBytes;
+      ramWeightsBytes = allLayersBytes;
+    }
+
+    // KV Cache placement
+    let vramKvBytes = 0;
+    let ramKvBytes = 0;
+    if (s.ngl > 0 && !s.noKvOffload) {
+      const gpuFrac = s.ngl / s.nLayers;
+      vramKvBytes = (s.ngl * oneLayerKvBytes) + (recurrentStateBytes * gpuFrac);
+      ramKvBytes = ((s.nLayers - s.ngl) * oneLayerKvBytes) + (recurrentStateBytes * (1 - gpuFrac));
+    } else {
+      ramKvBytes = totalKvBytes;
+    }
+
+    // 3b. MTP (Multi-Token Prediction) & mmproj (Multimodal Projector)
+    let vramMtpBytes = 0;
+    let ramMtpBytes = 0;
+    const mtpBytes = s.useMtp ? (oneLayerBytes + s.dModel * s.dModel * (bpw / 8)) : 0;
+    const mtpKvBytes = s.useMtp ? oneLayerKvBytes : 0;
+    if (s.useMtp) {
+      if (s.ngl > 0) {
+        vramMtpBytes = mtpBytes;
+        if (!s.noKvOffload) vramKvBytes += mtpKvBytes;
+        else ramKvBytes += mtpKvBytes;
+      } else {
+        ramMtpBytes = mtpBytes;
+        ramKvBytes += mtpKvBytes;
+      }
+    }
+
+    let vramMmprojBytes = 0;
+    let ramMmprojBytes = 0;
+    const mmprojBytes = s.useMmproj ? s.mmprojSizeGB * GIB : 0;
+    const mmprojScratchBytes = s.useMmproj ? 0.25 * GIB : 0;
+    if (s.useMmproj) {
+      if (s.gpuCount > 0 && !s.noMmprojOffload) {
+        vramMmprojBytes = mmprojBytes;
+      } else {
+        ramMmprojBytes = mmprojBytes;
+      }
+    }
+
+    // 4. Compute / Scratch Graph Buffer (ggml_gallocr)
+    // Scales with ubatch, dModel, nHeads, and ctxSize (much smaller with Flash Attention)
+    const attnMatrixFactor = s.flashAttn ? 128 : s.ctxSize;
+    const vramComputeBytes = (s.ngl > 0
+      ? (s.ubatchSize * s.dModel * 12 + s.nHeads * s.ubatchSize * attnMatrixFactor * 2) * 2
+      : 0) + (s.gpuCount > 0 && !s.noMmprojOffload ? mmprojScratchBytes : 0);
+    const ramComputeBytes = (!s.unified && (s.ngl < s.nLayers || s.moeCpuExperts || s.noKvOffload)
+      ? (s.ubatchSize * s.dModel * 10 + s.nHeads * s.ubatchSize * Math.min(s.ctxSize, 4096) * 2) * 1.5
+      : 64 * 1024 * 1024) + (s.gpuCount === 0 || s.noMmprojOffload ? mmprojScratchBytes : 0);
+
+    // 5. Backend / CUDA / Metal runtime overhead + llama.cpp host engine RAM
+    const hasGpuAlloc = s.gpuCount > 0 && (s.ngl > 0 || (s.useMmproj && !s.noMmprojOffload));
+    let vramOverheadBytes = 0;
+    if (hasGpuAlloc && !s.unified) {
+      const perGpuOverhead = s.backend === 'cuda' ? 0.42 * GIB : 0.25 * GIB;
+      vramOverheadBytes = s.gpuCount * perGpuOverhead;
+    }
+    const baseEngineMB = activeBin === 'llama-server' ? 280 : 180;
+    const hostDriverMB = (s.gpuCount > 0 && !s.unified) ? (s.backend === 'cuda' ? 220 : 120) : 0;
+    const ramEngineBytes = (baseEngineMB + hostDriverMB) * 1024 * 1024;
+
+    // Convert to GB (GiB)
+    const toGB = b => b / GIB;
+
+    const vramWeightsGB = toGB(vramWeightsBytes);
+    const vramMoeCacheGB = (s.moeCpuExperts && s.gpuCount > 0 && !s.unified) ? (s.moeCacheMib / 1024) : 0;
+    const vramEmbGB = toGB(vramEmbOutBytes);
+    const vramExtraGB = toGB(vramMtpBytes + vramMmprojBytes);
+    const vramKvGB = toGB(vramKvBytes);
+    const vramComputeGB = toGB(vramComputeBytes);
+    const vramOverheadGB = toGB(vramOverheadBytes);
+    const vramUsedModelGB = vramWeightsGB + vramMoeCacheGB + vramEmbGB + vramExtraGB + vramKvGB + vramComputeGB + vramOverheadGB;
+
+    const ramWeightsGB = toGB(ramWeightsBytes + ramEmbOutBytes);
+    const ramLayerWeightsGB = toGB(ramWeightsBytes);
+    const ramExtraGB = toGB(ramMtpBytes + ramMmprojBytes);
+    const ramKvGB = toGB(ramKvBytes);
+    const ramComputeGB = toGB(ramComputeBytes);
+    const ramEngineGB = toGB(ramEngineBytes);
+    const ramPromptCacheGB = (activeBin === 'llama-server' && s.cacheRamMib > 0) ? (s.cacheRamMib / 1024) : 0;
+    const ramUsedModelGB = ramWeightsGB + ramExtraGB + ramKvGB + ramComputeGB + ramEngineGB + ramPromptCacheGB;
+
+    // Total system check
+    let vramOom = false;
+    let ramOom = false;
+    const fitMarginGB = s.fitMode && s.gpuCount > 0 && !s.unified ? (s.gpuCount * s.fitTarget) / 1024 : 0;
+    const effectiveVramReserve = s.gpuCount > 0 ? Math.max(s.vramReserve, fitMarginGB) : 0;
+    let vramAvail = Math.max(0, s.totalVram - effectiveVramReserve);
+    let ramAvail = Math.max(0, s.totalRam - s.ramReserve);
+
+    if (s.unified) {
+      const totalUnifiedUsed = vramUsedModelGB + ramUsedModelGB;
+      const wiredLimitGB = s.totalRam * 0.75; // macOS default wired GPU memory limit (~75%)
+      ramOom = totalUnifiedUsed > ramAvail;
+      vramOom = ramOom || (vramUsedModelGB > wiredLimitGB);
+    } else {
+      vramOom = hasGpuAlloc && (vramUsedModelGB > vramAvail);
+      ramOom = ramUsedModelGB > ramAvail;
+    }
+
+    // 6. Performance Estimation (Memory Bandwidth bound for Token Generation, batch=1)
+    const activeRatio = s.archType === 'moe' ? Math.min(1, (s.activeParamsB / s.paramsB) * 1.1) : 1;
+    const activeAllLayersGB = toGB(allLayersBytes * activeRatio);
+    const outWeightGB = toGB(outBytes);
+
+    let vramActiveWeightsGB = 0;
+    let ramActiveWeightsGB = 0;
+    let moePcieMissTime = 0;
+
+    if (s.ngl > 0) {
+      // Output head (LM head) is on GPU only when ngl === nLayers
+      if (s.ngl === s.nLayers) vramActiveWeightsGB += outWeightGB;
+      else ramActiveWeightsGB += outWeightGB;
+      const gpuLayerFrac = s.ngl / s.nLayers;
+
+      if (s.moeCpuExperts && s.archType === 'moe') {
+        const cpuMoeOnGpu = Math.min(s.ngl, s.nCpuMoe);
+        const fullGpuLayers = Math.max(0, s.ngl - cpuMoeOnGpu);
+        const fullGpuFrac = fullGpuLayers / s.nLayers;
+        const splitGpuFrac = cpuMoeOnGpu / s.nLayers;
+
+        // Full GPU layers have 0% misses
+        vramActiveWeightsGB += activeAllLayersGB * fullGpuFrac;
+
+        // Split layers: Attention on GPU, Experts in RAM + optional VRAM MoE cache
+        const gpuAttnShare = Math.min(activeRatio * 0.5, Math.max(0.02, 1 - s.moeExpertShare));
+        const ramExpertActive = Math.max(0.01, activeRatio - gpuAttnShare);
+        const splitExpertTotalGB = toGB(allLayersBytes) * splitGpuFrac * ramExpertActive;
+
+        let hitRate = 0;
+        if (vramMoeCacheGB > 0 && ramLayerWeightsGB > 0) {
+          const cacheFrac = Math.min(1, vramMoeCacheGB / ramLayerWeightsGB);
+          hitRate = Math.min(0.975, 1 - 0.35 * Math.exp(-5.4 * cacheFrac));
+        }
+
+        vramActiveWeightsGB += toGB(allLayersBytes) * splitGpuFrac * gpuAttnShare;
+        vramActiveWeightsGB += splitExpertTotalGB * hitRate;
+        const missExpertsGB = splitExpertTotalGB * (1 - hitRate);
+        const effectiveCpuShare = vramMoeCacheGB > 0 ? s.moeCacheCpuShare : 1.0;
+        ramActiveWeightsGB += missExpertsGB * effectiveCpuShare;
+        vramActiveWeightsGB += missExpertsGB * (1 - effectiveCpuShare);
+        ramActiveWeightsGB += activeAllLayersGB * (1 - gpuLayerFrac);
+        moePcieMissTime = (missExpertsGB * (1 - effectiveCpuShare)) / 9.0;
+      } else {
+        vramActiveWeightsGB += activeAllLayersGB * gpuLayerFrac;
+        ramActiveWeightsGB += activeAllLayersGB * (1 - gpuLayerFrac);
+      }
+    } else {
+      ramActiveWeightsGB = activeAllLayersGB + outWeightGB;
+    }
+
+    // Effective bandwidth efficiency (GPU ~68%, CPU quantized mul_mat_vec ~58%, Unified ~65%)
+    const gpuEffBw = s.vramBw * 0.68;
+    const cpuEffBw = s.ramBw * (s.unified ? 0.65 : 0.58);
+
+    const gpuTimePerTok = vramActiveWeightsGB > 0 ? vramActiveWeightsGB / gpuEffBw : 0;
+    const cpuTimePerTok = ramActiveWeightsGB > 0 ? ramActiveWeightsGB / cpuEffBw : 0;
+
+    // Per-layer kernel launch / OpenMP sync overhead + PCIe split penalty
+    const gpuLayerMs = s.archType === 'moe' ? 0.00013 : 0.00006;
+    const cpuLayerMs = 0.00035;
+    const gpuLayersActive = s.ngl;
+    const cpuFullLayers = s.nLayers - s.ngl;
+    const moeSyncOverhead = (s.moeCpuExperts && vramMoeCacheGB > 0 && s.moeCacheCpuShare > 0) ? 0.0025 : 0;
+    const launchOverhead = (gpuLayersActive * gpuLayerMs) + (cpuFullLayers * cpuLayerMs) + moeSyncOverhead;
+    const pciePenalty = (s.ngl > 0 && (s.ngl < s.nLayers || (s.moeCpuExperts && vramMoeCacheGB === 0))) ? 0.0015 : 0;
+
+    // KV cache read time (assuming ~25% average context fill)
+    const kvFill = 0.25;
+    const kvReadPenalty = (vramKvGB * kvFill / gpuEffBw) + (ramKvGB * kvFill / cpuEffBw);
+
+    // Sparse embedding/PLE lookup overhead
+    const embLookupPenalty = (s.pleCpu || s.ngl < s.nLayers) ? (s.lazyMode === 'on' ? 0.0012 : 0.0004) : 0.0001;
+
+    const baseTimePerTok = Math.max(0.002, gpuTimePerTok + cpuTimePerTok + launchOverhead + pciePenalty + moePcieMissTime + kvReadPenalty + embLookupPenalty);
+    let mtpMultiplier = 1.0;
+    if (s.useMtp) {
+      const isSplit = s.ngl < s.nLayers || s.moeCpuExperts;
+      if (isSplit) {
+        // Speculative verification in split/cached MoE activates extra uncached experts & adds verification cost
+        if (s.moeCpuExperts && s.archType === 'moe') {
+          mtpMultiplier = s.mtpDraftMax <= 2 ? 0.88 : 0.82;
+        } else {
+          mtpMultiplier = s.mtpDraftMax <= 2 ? 1.12 : 1.05;
+        }
+      } else {
+        if (s.mtpDraftMax === 1) mtpMultiplier = 1.32;
+        else if (s.mtpDraftMax === 2) mtpMultiplier = 1.45;
+        else if (s.mtpDraftMax === 3) mtpMultiplier = 1.50;
+        else mtpMultiplier = Math.max(1.10, 1.50 - (s.mtpDraftMax - 3) * 0.08);
+      }
+    }
+    const estTokSec = (1 / baseTimePerTok) * mtpMultiplier;
+
+    return {
+      effectiveKvK,
+      effectiveKvV,
+      oneLayerMB: (oneLayerBytes / (1024 * 1024)),
+      oneLayerKvMB: (oneLayerKvBytes / (1024 * 1024)),
+      embMB: (embBytes / (1024 * 1024)),
+      outMB: (outBytes / (1024 * 1024)),
+      mtpMB: (mtpBytes / (1024 * 1024)),
+      mmprojMB: (mmprojBytes / (1024 * 1024)),
+      totalKvGB: toGB(totalKvBytes + mtpKvBytes),
+
+      vramWeightsGB,
+      vramMoeCacheGB,
+      vramEmbGB,
+      vramExtraGB,
+      vramKvGB,
+      vramComputeGB,
+      vramOverheadGB,
+      effectiveVramReserve,
+      vramUsedModelGB,
+      vramAvail,
+      vramOom,
+
+      ramWeightsGB,
+      ramLayerWeightsGB,
+      ramExtraGB,
+      ramKvGB,
+      ramComputeGB,
+      ramEngineGB,
+      ramPromptCacheGB,
+      ramUsedModelGB,
+      ramAvail,
+      ramOom,
+
+      estTokSec
+    };
+  }
+
+  // === RENDERING ===
+  function renderBar(containerId, legendId, segments, totalCap, isOom) {
+    const bar = $(containerId);
+    const legend = $(legendId);
+    bar.innerHTML = '';
+    legend.innerHTML = '';
+
+    bar.classList.toggle('oom', isOom);
+
+    const scaleBase = Math.max(totalCap, segments.reduce((acc, x) => acc + x.val, 0), 0.1);
+
+    segments.forEach(seg => {
+      if (seg.val <= 0.005) return;
+      const pct = (seg.val / scaleBase) * 100;
+      const capPct = totalCap > 0 ? (seg.val / totalCap) * 100 : 0;
+      const div = document.createElement('div');
+      div.className = 'mem-seg';
+      div.style.width = pct.toFixed(2) + '%';
+      div.style.background = seg.color;
+      div.title = `${seg.label}: ${fmtGB(seg.val)} (${capPct.toFixed(1)}%)`;
+      if (pct > 11) {
+        div.textContent = `${seg.val.toFixed(1)}G (${Math.round(capPct)}%)`;
+      } else if (pct > 6.5) {
+        div.textContent = seg.val.toFixed(1) + 'G';
+      }
+      bar.appendChild(div);
+
+      const leg = document.createElement('div');
+      leg.className = 'legend-item';
+      leg.innerHTML = `<span class="dot" style="background:${seg.color}"></span><span>${seg.label}: <b>${fmtGB(seg.val)}</b> <span style="color:var(--text-muted)">(${capPct.toFixed(1)}%)</span></span>`;
+      legend.appendChild(leg);
+    });
+  }
+
+  function renderLayerMap(s, m) {
+    const grid = $('layerGrid');
+    grid.innerHTML = '';
+    $('layerSizeSummary').textContent = `1 слой: ${fmtMB(m.oneLayerMB)} весов + ${fmtMB(m.oneLayerKvMB)} KV-кэш`;
+    $('legendMoe').style.display = s.moeCpuExperts ? 'flex' : 'none';
+
+    const tooltip = $('layerTooltip');
+    const setTip = (html) => { tooltip.innerHTML = html; };
+    const bindTip = (el, fn) => {
+      el.addEventListener('mouseenter', fn);
+      el.addEventListener('click', fn);
+    };
+
+    // Token Embedding
+    const embGpu = s.ngl === s.nLayers && s.gpuCount > 0 && !s.pleCpu;
+    const embCell = document.createElement('div');
+    embCell.className = `layer-cell ${embGpu ? 'special-gpu' : 'special-cpu'}`;
+    embCell.textContent = 'Emb';
+    bindTip(embCell, () => {
+      const embLoc = embGpu ? 'VRAM' : (s.lazyMode === 'on' && !s.noMmap ? 'RAM + SSD (lazy)' : 'RAM');
+      setTip(`<span><b>Token Embeddings / PLE</b> — словарь ${s.vocabSize.toLocaleString()} × ${s.dModel}</span><span><b>${fmtMB(m.embMB)}</b> (${embLoc})</span>`);
+    });
+    grid.appendChild(embCell);
+
+    // Transformer Layers (llama.cpp offloads the LAST ngl layers to GPU; --n-cpu-moe N offloads the FIRST N layers' experts to CPU)
+    const cpuOnlyCount = s.nLayers - s.ngl;
+    for (let i = 0; i < s.nLayers; i++) {
+      const isGpu = i >= cpuOnlyCount;
+      const isSplitMoe = isGpu && s.moeCpuExperts && i < s.nCpuMoe;
+      const cell = document.createElement('div');
+      let cls = 'layer-cell ';
+      if (isGpu) {
+        if (isSplitMoe) cls += 'moe-split';
+        else if (s.noKvOffload) cls += 'gpu-no-kv';
+        else cls += 'gpu';
+      } else {
+        cls += 'cpu';
+      }
+      if (isGpu && m.vramOom) cls += ' oom-cell';
+      if (!isGpu && m.ramOom) cls += ' oom-cell';
+
+      cell.className = cls;
+      cell.textContent = i;
+
+      bindTip(cell, () => {
+        let locDesc = '';
+        if (isGpu) {
+          if (isSplitMoe) {
+            locDesc = `Attention в <b>VRAM</b>, Эксперты MoE в <b>RAM</b>, KV в <b>${s.noKvOffload ? 'RAM' : 'VRAM'}</b>`;
+          } else {
+            locDesc = `Веса в <b>VRAM</b>, KV-кэш в <b>${s.noKvOffload ? 'RAM' : 'VRAM'}</b>`;
+          }
+        } else {
+          locDesc = `Веса и KV-кэш в <b>RAM (CPU)</b>`;
+        }
+        setTip(`<span><b>Слой L${i}</b>: ${locDesc}</span><span>Веса: <b>${fmtMB(m.oneLayerMB)}</b> | KV: <b>${fmtMB(m.oneLayerKvMB)}</b></span>`);
+      });
+      grid.appendChild(cell);
+    }
+
+    // Output Head (index n_layer -> GPU only on full offload)
+    const outGpu = s.ngl === s.nLayers && s.gpuCount > 0;
+    const outCell = document.createElement('div');
+    outCell.className = `layer-cell ${outGpu ? 'special-gpu' : 'special-cpu'}`;
+    outCell.textContent = 'Out';
+    bindTip(outCell, () => {
+      setTip(`<span><b>Output Head (output.weight)</b> — проекция в словарь</span><span><b>${fmtMB(m.outMB)}</b> в ${outGpu ? 'VRAM' : 'RAM'}</span>`);
+    });
+    grid.appendChild(outCell);
+
+    // MTP block
+    if (s.useMtp) {
+      const mtpGpu = s.ngl > 0;
+      const mtpCell = document.createElement('div');
+      mtpCell.className = `layer-cell ${mtpGpu ? 'special-gpu' : 'special-cpu'}`;
+      mtpCell.textContent = 'MTP';
+      bindTip(mtpCell, () => {
+        setTip(`<span><b>MTP (Multi-Token Prediction)</b> — доп. слой/голова предсказания</span><span><b>${fmtMB(m.mtpMB)}</b> в ${mtpGpu ? 'VRAM' : 'RAM'}</span>`);
+      });
+      grid.appendChild(mtpCell);
+    }
+
+    // mmproj block
+    if (s.useMmproj) {
+      const mmGpu = s.gpuCount > 0 && !s.noMmprojOffload;
+      const mmCell = document.createElement('div');
+      mmCell.className = `layer-cell ${mmGpu ? 'special-gpu' : 'special-cpu'}`;
+      mmCell.textContent = 'mmproj';
+      bindTip(mmCell, () => {
+        setTip(`<span><b>mmproj (Vision/Audio Encoder)</b> — мультимодальный проектор</span><span><b>${fmtMB(m.mmprojMB)}</b> в ${mmGpu ? 'VRAM' : 'RAM'}</span>`);
+      });
+      grid.appendChild(mmCell);
+    }
+  }
+
+  function renderDiagnostics(s, m) {
+    const list = $('diagList');
+    list.innerHTML = '';
+    const items = [];
+
+    if (m.vramOom) {
+      const resLabel = s.fitMode ? 'с учетом --fit-target' : 'с учетом резерва ОС';
+      const nglHint = s.ngl > 0 ? 'Уменьшите <code>-ngl</code>, выберите' : 'Выберите';
+      items.push({
+        type: 'diag-err',
+        text: `<b>Переполнение VRAM (OOM):</b> требуется ${fmtGB(m.vramUsedModelGB)}, доступно ${fmtGB(m.vramAvail)} (${resLabel}). ${nglHint} более легкое квантование, уменьшите контекст или включите квантование KV-кэша (<code>q8_0</code> / <code>q4_0</code>).`
+      });
+    }
+    if (m.ramOom) {
+      const cacheHint = m.ramPromptCacheGB > 0 ? ` Попробуйте уменьшить <code>--cache-ram</code> (сейчас ${fmtGB(m.ramPromptCacheGB)}).` : '';
+      items.push({
+        type: 'diag-err',
+        text: `<b>Переполнение RAM (OOM):</b> требуется ${fmtGB(m.ramUsedModelGB)}, доступно ${fmtGB(m.ramAvail)}. Модель вызовет активный своппинг на диск и критическое падение скорости.${cacheHint}`
+      });
+    }
+
+    if (!s.flashAttn && (s.kvTypeK !== 'f16' || s.kvTypeV !== 'f16')) {
+      items.push({
+        type: 'diag-warn',
+        text: `<b>Flash Attention выключен:</b> квантование KV-кэша (<code>${s.kvTypeK}/${s.kvTypeV}</code>) в llama.cpp требует включенного <code>-fa</code>. Расчет выполнен для <code>f16</code>.`
+      });
+    }
+
+    if (s.gpuCount > 0 && s.ngl === s.nLayers && !m.vramOom && !s.noKvOffload && !s.moeCpuExperts) {
+      const extraNote = (s.pleCpu || s.noMmprojOffload) ? ' (таблицы PLE/mmproj в RAM)' : '';
+      items.push({
+        type: 'diag-ok',
+        text: `<b>Полный GPU-офлоад (${s.ngl}/${s.nLayers} слоев):</b> все слои модели и KV-кэш помещаются в VRAM${extraNote} — максимальная скорость инференса.`
+      });
+    } else if (s.gpuCount > 0 && s.ngl === s.nLayers && !m.vramOom && s.noKvOffload && !s.moeCpuExperts) {
+      items.push({
+        type: 'diag-warn',
+        text: `<b>Слои на GPU (${s.ngl}/${s.nLayers}), KV-кэш в RAM (<code>-nkvo</code>):</b> веса слоев в VRAM, но чтение KV-кэша идет из RAM (${s.ramBw} ГБ/с).`
+      });
+    } else if (s.gpuCount > 0 && s.moeCpuExperts && !m.vramOom) {
+      const kvLoc = s.noKvOffload ? 'KV-кэш в RAM (<code>--no-kv-offload</code>)' : 'KV-кэш на GPU';
+      const moeFlag = s.nCpuMoe < s.nLayers ? `<code>--n-cpu-moe ${s.nCpuMoe}</code>` : `<code>--cpu-moe</code>`;
+      const cacheNote = m.vramMoeCacheGB > 0 ? ` Кэш в VRAM: <b>${fmtGB(m.vramMoeCacheGB)}</b> (<code>--moe-cache-mib</code>).` : '';
+      items.push({
+        type: 'diag-warn',
+        text: `<b>MoE-офлоад экспертов в RAM (${moeFlag}):</b> Attention на GPU (${s.ngl}/${s.nLayers}), ${kvLoc}, <b>${fmtGB(m.ramWeightsGB)}</b> в RAM.${cacheNote}`
+      });
+    } else if (s.gpuCount > 0 && s.ngl > 0 && s.ngl < s.nLayers && !m.vramOom) {
+      items.push({
+        type: 'diag-warn',
+        text: `<b>Гибридный режим (${s.ngl}/${s.nLayers} слоев на GPU):</b> оставшиеся ${s.nLayers - s.ngl} слоев вычисляются на CPU, что ограничивает скорость пропускной способностью RAM (${s.ramBw} ГБ/с).`
+      });
+    } else if (s.ngl === 0 && !m.ramOom) {
+      items.push({
+        type: 'diag-warn',
+        text: `<b>Режим только CPU:</b> все слои выполняются на процессоре. Используйте <code>-t ${s.cpuCores}</code> (по физическим ядрам) для лучшей производительности.`
+      });
+    }
+
+    if (s.archType === 'moe' && !s.moeCpuExperts && m.vramOom) {
+      items.push({
+        type: 'diag-warn',
+        text: `<b>Совет для MoE:</b> включите опцию «MoE в RAM» (<code>--cpu-moe</code> + <code>--moe-cache-mib</code>), чтобы оставить слои Attention на быстрой VRAM.`
+      });
+    }
+
+    if (s.fitMode) {
+      const ctxBehavior = s.fitCtxK < s.ctxSizeK
+        ? `при нехватке памяти сможет ужать контекст до <code>${s.fitCtxK} KB</code> или перенести часть тензоров на CPU`
+        : `сохранит минимум <code>${s.fitCtxK} KB</code> контекста (при нехватке памяти перенесет часть тензоров на CPU)`;
+      items.push({
+        type: 'diag-ok',
+        text: `<b>Динамическое размещение (<code>--fit on</code>):</b> llama.cpp оставит <code>${s.fitTarget} МБ</code> запаса VRAM на GPU и ${ctxBehavior}.`
+      });
+    }
+
+    if (s.lazyMode === 'on' && s.noMmap) {
+      items.push({
+        type: 'diag-err',
+        text: `<b>Конфликт параметров:</b> <code>--lazy-mode on</code> требует включенного <code>mmap</code>. Снимите галочку <code>--no-mmap</code>.`
+      });
+    }
+
+    items.forEach(it => {
+      const div = document.createElement('div');
+      div.className = `diag-item ${it.type}`;
+      div.innerHTML = it.text;
+      list.appendChild(div);
+    });
+  }
+
+  function renderCli(s, m) {
+    const safeBin = (activeBin === 'llama-server' || activeBin === 'llama-cli') ? activeBin : 'llama-server';
+    const presetSlug = escHtml($('modelPreset').value);
+    const modelFile = `${presetSlug}-${escHtml(s.quantType)}.gguf`;
+    const parts = [];
+    parts.push(`<span class="cli-bin">${safeBin}</span>`);
+    parts.push(`<span class="cli-flag">--model</span> <span class="cli-val">${modelFile}</span>`);
+    if (s.useMmproj) {
+      parts.push(`<span class="cli-flag">--mmproj</span> <span class="cli-val">mmproj-${presetSlug}.gguf</span>`);
+      if (s.noMmprojOffload && s.gpuCount > 0) {
+        parts.push(`<span class="cli-flag">--no-mmproj-offload</span>`);
+      }
+    }
+    if (!s.fitMode) {
+      const nglVal = (s.gpuCount > 0 && s.ngl === s.nLayers) ? 'all' : s.ngl;
+      parts.push(`<span class="cli-flag">--gpu-layers</span> <span class="cli-val">${nglVal}</span>`);
+    }
+    parts.push(`<span class="cli-flag">--ctx-size</span> <span class="cli-val">${s.ctxSize}</span>`);
+    parts.push(`<span class="cli-flag">--batch-size</span> <span class="cli-val">${s.batchSize}</span>`);
+    parts.push(`<span class="cli-flag">--ubatch-size</span> <span class="cli-val">${s.ubatchSize}</span>`);
+    parts.push(`<span class="cli-flag">--threads</span> <span class="cli-val">${s.threadsGen}</span>`);
+    if (s.cpuThreads > s.threadsGen) {
+      parts.push(`<span class="cli-flag">--threads-batch</span> <span class="cli-val">${s.cpuThreads}</span>`);
+    }
+    if (s.flashAttn) {
+      parts.push(`<span class="cli-flag">--flash-attn</span> <span class="cli-val">on</span>`);
+    }
+    if (s.flashAttn && s.kvTypeK !== 'f16') {
+      parts.push(`<span class="cli-flag">--cache-type-k</span> <span class="cli-val">${s.kvTypeK}</span>`);
+    }
+    if (s.flashAttn && s.kvTypeV !== 'f16') {
+      parts.push(`<span class="cli-flag">--cache-type-v</span> <span class="cli-val">${s.kvTypeV}</span>`);
+    }
+    if (s.noKvOffload && s.ngl > 0) {
+      parts.push(`<span class="cli-flag">--no-kv-offload</span>`);
+    }
+    if (s.moeCpuExperts) {
+      if (s.nCpuMoe < s.nLayers) {
+        parts.push(`<span class="cli-flag">--n-cpu-moe</span> <span class="cli-val">${s.nCpuMoe}</span>`);
+      } else {
+        parts.push(`<span class="cli-flag">--cpu-moe</span>`);
+      }
+      if (s.moeCacheMib > 0) {
+        parts.push(`<span class="cli-flag">--moe-cache-mib</span> <span class="cli-val">${s.moeCacheMib}</span>`);
+        if (s.moeCacheCpuShare > 0) {
+          parts.push(`<span class="cli-flag">--moe-cache-cpu-share</span> <span class="cli-val">${s.moeCacheCpuShare}</span>`);
+        }
+      }
+    }
+    if (s.pleCpu) {
+      parts.push(`<span class="cli-flag">--override-tensor</span> <span class="cli-val">"per_layer_token_embd=CPU"</span>`);
+    }
+    parts.push(`<span class="cli-flag">--fit</span> <span class="cli-val">${s.fitMode ? 'on' : 'off'}</span>`);
+    if (s.fitMode) {
+      parts.push(`<span class="cli-flag">--fit-target</span> <span class="cli-val">${s.fitTarget}</span>`);
+      parts.push(`<span class="cli-flag">--fit-ctx</span> <span class="cli-val">${Math.round(s.fitCtxK * 1024)}</span>`);
+    }
+    if (s.lazyMode !== 'auto') {
+      parts.push(`<span class="cli-flag">--lazy-mode</span> <span class="cli-val">${s.lazyMode}</span>`);
+    }
+    if (s.useMtp) {
+      parts.push(`<span class="cli-flag">--spec-type</span> <span class="cli-val">draft-mtp</span>`);
+      parts.push(`<span class="cli-flag">--spec-draft-n-max</span> <span class="cli-val">${s.mtpDraftMax}</span>`);
+    }
+    const fmtF = v => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+    parts.push(`<span class="cli-flag">--parallel</span> <span class="cli-val">${s.nParallel}</span>`);
+    parts.push(`<span class="cli-flag">--log-verbosity</span> <span class="cli-val">${s.logLevel}</span>`);
+    parts.push(`<span class="cli-flag">--prio</span> <span class="cli-val">${s.prio}</span>`);
+    parts.push(`<span class="cli-flag">--temp</span> <span class="cli-val">${fmtF(s.temp)}</span>`);
+    parts.push(`<span class="cli-flag">--top-p</span> <span class="cli-val">${fmtF(s.topP)}</span>`);
+    parts.push(`<span class="cli-flag">--top-k</span> <span class="cli-val">${s.topK}</span>`);
+    parts.push(`<span class="cli-flag">--min-p</span> <span class="cli-val">${fmtF(s.minP)}</span>`);
+    parts.push(`<span class="cli-flag">--presence-penalty</span> <span class="cli-val">${fmtF(s.presencePenalty)}</span>`);
+    parts.push(`<span class="cli-flag">--repeat-penalty</span> <span class="cli-val">${fmtF(s.repeatPenalty)}</span>`);
+    if (s.noMmap) {
+      parts.push(`<span class="cli-flag">--no-mmap</span>`);
+    }
+    if (activeBin === 'llama-server') {
+      parts.push(`<span class="cli-flag">--cache-ram</span> <span class="cli-val">${s.cacheRamMib}</span>`);
+      parts.push(`<span class="cli-flag">--host</span> <span class="cli-val">0.0.0.0</span> <span class="cli-flag">--port</span> <span class="cli-val">8080</span>`);
+    }
+
+    $('cliOutput').innerHTML = parts.join(' ');
+  }
+
+  function updateAll(e) {
+    let s = readState();
+    let m = calculateMemory(s);
+
+    // Auto-fit -ngl: maximize on --cpu-moe / --moe-cache-mib changes, or reduce on VRAM OOM (unless dragging -ngl)
+    const targetId = e && e.target ? e.target.id : '';
+    const isManualNgl = targetId === 'ngl';
+    const shouldMaxNgl = targetId === 'moeCpuExperts' || targetId === 'moeCacheMib' || targetId === 'nCpuMoe';
+    if (!isManualNgl && s.gpuCount > 0 && (shouldMaxNgl || (m.vramOom && s.ngl > 0))) {
+      const startK = shouldMaxNgl ? s.nLayers : (s.ngl - 1);
+      let fittedNgl = 0;
+      for (let k = startK; k >= 0; k--) {
+        if (!calculateMemory({ ...s, ngl: k }).vramOom) {
+          fittedNgl = k;
+          break;
+        }
+      }
+      if (fittedNgl !== s.ngl) {
+        $('ngl').value = fittedNgl;
+        s = readState();
+        m = calculateMemory(s);
+      }
+    }
+
+    $('nglValLabel').textContent = `${s.ngl} / ${s.nLayers}`;
+    $('nCpuMoeLabel').textContent = `${s.nCpuMoe} / ${s.nLayers}`;
+    $('ctxTokensLabel').textContent = s.ctxSize.toLocaleString('ru-RU');
+    $('quantBadge').textContent = s.quantType;
+
+    // KPI Cards
+    if (s.unified) {
+      $('kpiVram').textContent = fmtGB(m.vramUsedModelGB);
+      $('kpiVramSub').textContent = `Metal (Unified из ${fmtGB(s.totalRam)})`;
+      $('kpiRam').textContent = fmtGB(m.vramUsedModelGB + m.ramUsedModelGB + s.ramReserve);
+      $('kpiRamSub').textContent = `Всего с учетом ОС (${fmtGB(s.totalRam)})`;
+    } else {
+      $('kpiVram').textContent = s.gpuCount > 0 ? fmtGB(m.vramUsedModelGB) : '0.00 ГБ';
+      $('kpiVramSub').textContent = s.gpuCount > 0 ? `из ${fmtGB(m.vramAvail)} доступных` : 'CPU-only режим';
+      $('kpiRam').textContent = fmtGB(m.ramUsedModelGB);
+      $('kpiRamSub').textContent = `из ${fmtGB(m.ramAvail)} доступных (+${fmtGB(s.ramReserve)} ОС)`;
+    }
+
+    $('kpiKv').textContent = fmtGB(m.totalKvGB);
+    $('kpiKvSub').textContent = `${m.effectiveKvK}/${m.effectiveKvV} @ ${s.ctxSizeK} KB`;
+
+    $('kpiSpeed').textContent = `~${m.estTokSec.toFixed(1)} tok/s`;
+    $('kpiSpeedSub').textContent = (!s.moeCpuExperts && s.ngl === s.nLayers && !s.noKvOffload)
+      ? 'Ограничено VRAM BW'
+      : (s.moeCpuExperts ? 'Ограничено RAM / PCIe BW' : 'Ограничено RAM BW');
+
+    // Status Badge
+    const badge = $('statusBadge');
+    if (m.vramOom || m.ramOom) {
+      badge.className = 'badge badge-danger';
+      badge.textContent = 'OOM — Нехватка памяти';
+    } else if (s.gpuCount > 0 && s.ngl === s.nLayers && !s.moeCpuExperts && !s.noKvOffload) {
+      badge.className = 'badge badge-success';
+      badge.textContent = 'Оптимально (Full GPU)';
+    } else if (s.gpuCount > 0 && s.moeCpuExperts) {
+      badge.className = 'badge badge-warn';
+      badge.textContent = 'MoE-кэш (GPU + RAM)';
+    } else {
+      badge.className = 'badge badge-warn';
+      badge.textContent = s.ngl > 0 ? 'Гибридный режим (GPU + CPU)' : 'CPU-only';
+    }
+
+    // VRAM Bar
+    if (s.unified) {
+      $('vramBarTitle').textContent = 'Unified Memory (Общий пул Metal + CPU)';
+      const totalUsed = m.vramUsedModelGB + m.ramUsedModelGB + s.ramReserve;
+      const freeUnified = Math.max(0, s.totalRam - totalUsed);
+      const uniPct = s.totalRam > 0 ? (totalUsed / s.totalRam * 100).toFixed(1) : '0.0';
+      $('vramStatsText').textContent = `${fmtGB(totalUsed)} / ${fmtGB(s.totalRam)} (${uniPct}%)`;
+      renderBar('vramBar', 'vramLegend', [
+        { label: 'Слои (Metal GPU)', val: m.vramWeightsGB, color: 'var(--vram-weights)' },
+        { label: 'Emb/Out', val: m.vramEmbGB, color: 'var(--vram-emb)' },
+        { label: 'MTP / mmproj', val: m.vramExtraGB + m.ramExtraGB, color: '#ec4899' },
+        { label: 'KV-кэш', val: m.vramKvGB + m.ramKvGB, color: 'var(--vram-kv)' },
+        { label: 'Compute-буфер', val: m.vramComputeGB + m.ramComputeGB, color: 'var(--vram-compute)' },
+        { label: 'Слои (CPU)', val: m.ramWeightsGB, color: 'var(--ram-weights)' },
+        { label: 'Кэш промптов', val: m.ramPromptCacheGB, color: '#38bdf8' },
+        { label: 'Движок llama.cpp', val: m.ramEngineGB, color: '#64748b' },
+        { label: 'Резерв ОС', val: s.ramReserve, color: 'var(--ram-os)' },
+        { label: 'Свободно', val: freeUnified, color: '#1e293b' }
+      ], s.totalRam, m.ramOom);
+      $('ramSection').classList.add('hidden');
+    } else {
+      $('vramBarTitle').textContent = 'VRAM (Видеопамять GPU)';
+      $('ramSection').classList.remove('hidden');
+
+      const vramUsedTotal = m.vramUsedModelGB + m.effectiveVramReserve;
+      const vramFree = Math.max(0, s.totalVram - vramUsedTotal);
+      const vramPct = s.totalVram > 0 ? (vramUsedTotal / s.totalVram * 100).toFixed(1) : '0.0';
+      $('vramStatsText').textContent = `${fmtGB(vramUsedTotal)} / ${fmtGB(s.totalVram)} (${vramPct}%)`;
+      renderBar('vramBar', 'vramLegend', [
+        { label: 'Слои модели', val: m.vramWeightsGB, color: 'var(--vram-weights)' },
+        { label: 'MoE-кэш', val: m.vramMoeCacheGB, color: '#14b8a6' },
+        { label: 'Emb/Out', val: m.vramEmbGB, color: 'var(--vram-emb)' },
+        { label: 'MTP / mmproj', val: m.vramExtraGB, color: '#ec4899' },
+        { label: 'KV-кэш', val: m.vramKvGB, color: 'var(--vram-kv)' },
+        { label: 'Compute-буфер', val: m.vramComputeGB, color: 'var(--vram-compute)' },
+        { label: s.fitMode ? 'Драйвер + Запас (--fit-target)' : 'CUDA/Драйвер + Резерв ОС', val: m.vramOverheadGB + m.effectiveVramReserve, color: 'var(--vram-overhead)' },
+        { label: 'Свободно', val: vramFree, color: '#1e293b' }
+      ], s.totalVram, m.vramOom);
+
+      const ramUsedTotal = m.ramUsedModelGB + s.ramReserve;
+      const ramFree = Math.max(0, s.totalRam - ramUsedTotal);
+      const ramPct = s.totalRam > 0 ? (ramUsedTotal / s.totalRam * 100).toFixed(1) : '0.0';
+      $('ramStatsText').textContent = `${fmtGB(ramUsedTotal)} / ${fmtGB(s.totalRam)} (${ramPct}%)`;
+      renderBar('ramBar', 'ramLegend', [
+        { label: 'Слои на CPU', val: m.ramWeightsGB, color: 'var(--ram-weights)' },
+        { label: 'MTP / mmproj (CPU)', val: m.ramExtraGB, color: '#ec4899' },
+        { label: 'KV-кэш на CPU', val: m.ramKvGB, color: 'var(--ram-kv)' },
+        { label: 'Служебные буферы', val: m.ramComputeGB, color: 'var(--ram-compute)' },
+        { label: 'Кэш промптов', val: m.ramPromptCacheGB, color: '#38bdf8' },
+        { label: 'Движок llama.cpp', val: m.ramEngineGB, color: '#64748b' },
+        { label: 'Резерв ОС', val: s.ramReserve, color: 'var(--ram-os)' },
+        { label: 'Свободно', val: ramFree, color: '#1e293b' }
+      ], s.totalRam, m.ramOom);
+    }
+
+    renderLayerMap(s, m);
+    renderDiagnostics(s, m);
+    renderCli(s, m);
+  }
+
+  // === OPTIMIZERS ===
+  function autoOptimizeParams() {
+    $('flashAttn').checked = true;
+    $('noMmprojOffload').checked = false;
+    const base = readState();
+
+    if (base.gpuCount === 0) {
+      $('ngl').value = 0;
+      $('threadsGen').value = base.cpuCores;
+      updateAll();
+      return;
+    }
+
+    const kvCandidates = [...new Set([base.kvTypeK, 'q8_0', 'q4_0'])];
+
+    // 1. Try fitting all layers on GPU without offloading experts to CPU
+    for (const kv of kvCandidates) {
+      const testS = { ...base, ngl: base.nLayers, kvTypeK: kv, kvTypeV: kv, moeCpuExperts: false, moeCacheMib: 0, moeCacheCpuShare: 0, noKvOffload: false, noMmprojOffload: false };
+      const testM = calculateMemory(testS);
+      if (!testM.vramOom) {
+        $('kvTypeK').value = kv;
+        $('kvTypeV').value = kv;
+        $('moeCpuExperts').checked = false;
+        $('nCpuMoe').value = base.nLayers;
+        $('nCpuMoeGroup').style.display = 'none';
+        $('moeCacheMib').value = 0;
+        $('moeCacheMibGroup').style.display = 'none';
+        $('moeCacheShareGroup').style.display = 'none';
+        $('noKvOffload').checked = false;
+        $('ngl').value = base.nLayers;
+        $('threadsGen').value = Math.min(base.cpuCores, 8);
+        updateAll();
+        return;
+      }
+    }
+
+    // 2. Compare partial GPU offload vs --n-cpu-moe N (static partial experts) vs full --cpu-moe + --moe-cache-mib
+    let bestCfg = null;
+    const step2Kvs = ['q8_0', 'q4_0'];
+    const shareCandidates = [0.0, 0.25, 0.5, 0.75, 1.0];
+
+    for (const kv of step2Kvs) {
+      // 2a. Partial -ngl without --cpu-moe
+      for (let k = base.nLayers; k >= 0; k--) {
+        const testS = { ...base, ngl: k, kvTypeK: kv, kvTypeV: kv, moeCpuExperts: false, nCpuMoe: 0, moeCacheMib: 0, moeCacheCpuShare: 0, noKvOffload: false };
+        const testM = calculateMemory(testS);
+        if (!testM.vramOom && !testM.ramOom) {
+          if (!bestCfg || testM.estTokSec > bestCfg.estTokSec) {
+            bestCfg = { ngl: k, kv, moeCpuExperts: false, nCpuMoe: base.nLayers, moeCacheMib: 0, moeCacheCpuShare: 0, estTokSec: testM.estTokSec };
+          }
+          break;
+        }
+      }
+
+      if (base.archType === 'moe') {
+        // 2b. Static --n-cpu-moe N (keep ngl = nLayers Attention in VRAM, offload minimal N layers' experts to RAM)
+        for (let nCpu = 1; nCpu < base.nLayers; nCpu++) {
+          const testS = { ...base, ngl: base.nLayers, kvTypeK: kv, kvTypeV: kv, moeCpuExperts: true, nCpuMoe: nCpu, moeCacheMib: 0, moeCacheCpuShare: 1.0, noKvOffload: false };
+          const testM = calculateMemory(testS);
+          if (!testM.vramOom && !testM.ramOom) {
+            if (!bestCfg || testM.estTokSec > bestCfg.estTokSec) {
+              bestCfg = { ngl: base.nLayers, kv, moeCpuExperts: true, nCpuMoe: nCpu, moeCacheMib: 0, moeCacheCpuShare: 0, estTokSec: testM.estTokSec };
+            }
+            break;
+          }
+        }
+
+        // 2c. Full --cpu-moe + --moe-cache-mib + optimal --moe-cache-cpu-share
+        for (let k = base.nLayers; k >= 0; k--) {
+          const testS = { ...base, ngl: k, kvTypeK: kv, kvTypeV: kv, moeCpuExperts: true, nCpuMoe: base.nLayers, moeCacheMib: 0, moeCacheCpuShare: 0, noKvOffload: false };
+          const testM = calculateMemory(testS);
+          if (!testM.vramOom && !testM.ramOom) {
+            if (!base.unified && k > 0) {
+              const freeVramGB = Math.max(0, testM.vramAvail - testM.vramUsedModelGB);
+              const safeCacheGB = Math.max(0, Math.min(freeVramGB - 0.5, freeVramGB * 0.92));
+              const maxUsefulMib = Math.round(testM.ramLayerWeightsGB * 1024);
+              const cacheMib = Math.min(maxUsefulMib, Math.floor((safeCacheGB * 1024) / 64) * 64);
+              for (const share of (cacheMib > 0 ? shareCandidates : [1.0])) {
+                const sCand = { ...testS, moeCacheMib: cacheMib, moeCacheCpuShare: share };
+                const mCand = calculateMemory(sCand);
+                if (!mCand.vramOom && !mCand.ramOom && (!bestCfg || mCand.estTokSec > bestCfg.estTokSec)) {
+                  bestCfg = { ngl: k, kv, moeCpuExperts: true, nCpuMoe: base.nLayers, moeCacheMib: cacheMib, moeCacheCpuShare: share, estTokSec: mCand.estTokSec };
+                }
+              }
+            } else {
+              if (!bestCfg || testM.estTokSec > bestCfg.estTokSec) {
+                bestCfg = { ngl: k, kv, moeCpuExperts: true, nCpuMoe: base.nLayers, moeCacheMib: 0, moeCacheCpuShare: 0, estTokSec: testM.estTokSec };
+              }
+            }
+            break;
+          }
+        }
+      }
+      if (bestCfg) break;
+    }
+
+    // 3. If RAM OOM occurred for every ngl, still maximize GPU layers that fit in VRAM
+    if (!bestCfg) {
+      for (let k = base.nLayers; k >= 0; k--) {
+        const testM = calculateMemory({ ...base, ngl: k, kvTypeK: 'q8_0', kvTypeV: 'q8_0', moeCpuExperts: false, nCpuMoe: 0, moeCacheMib: 0, moeCacheCpuShare: 0, noKvOffload: false });
+        if (!testM.vramOom) {
+          bestCfg = { ngl: k, kv: 'q8_0', moeCpuExperts: false, nCpuMoe: base.nLayers, moeCacheMib: 0, moeCacheCpuShare: 0, estTokSec: testM.estTokSec };
+          break;
+        }
+      }
+    }
+
+    const chosenNgl = bestCfg ? bestCfg.ngl : 0;
+    const chosenKv = bestCfg ? bestCfg.kv : 'q8_0';
+    const chosenMoe = bestCfg ? bestCfg.moeCpuExperts : false;
+    const chosenNCpuMoe = bestCfg ? bestCfg.nCpuMoe : base.nLayers;
+    const chosenCacheMib = bestCfg ? bestCfg.moeCacheMib : 0;
+    const chosenCpuShare = bestCfg ? bestCfg.moeCacheCpuShare : 0;
+    $('kvTypeK').value = chosenKv;
+    $('kvTypeV').value = chosenKv;
+    $('moeCpuExperts').checked = chosenMoe;
+    $('nCpuMoe').value = chosenNCpuMoe;
+    $('moeCacheMib').value = chosenCacheMib;
+    $('moeCacheCpuShare').value = chosenCpuShare;
+    $('nCpuMoeGroup').style.display = chosenMoe ? 'flex' : 'none';
+    $('moeCacheMibGroup').style.display = chosenMoe ? 'flex' : 'none';
+    $('moeCacheShareGroup').style.display = chosenMoe ? 'flex' : 'none';
+    $('noKvOffload').checked = false;
+    $('ngl').value = chosenNgl;
+    if (chosenNgl === 0 && base.useMmproj && !base.noMmprojOffload) {
+      const mCheck = calculateMemory({ ...base, ngl: 0, kvTypeK: chosenKv, kvTypeV: chosenKv, moeCpuExperts: false });
+      if (mCheck.vramOom) $('noMmprojOffload').checked = true;
+    }
+    $('threadsGen').value = (chosenNgl < base.nLayers || chosenMoe) ? base.cpuCores : Math.min(base.cpuCores, 8);
+    updateAll();
+  }
+
+  function autoPickQuant() {
+    $('flashAttn').checked = true;
+    $('kvTypeK').value = 'q8_0';
+    $('kvTypeV').value = 'q8_0';
+    $('noKvOffload').checked = false;
+    $('moeCpuExperts').checked = false;
+
+    const qualityOrder = [
+      'UD-Q8_K_XL', 'Q8_0', 'UD-Q6_K_XL', 'Q6_K',
+      'UD-Q5_K_XL', 'Q5_K_M', 'UD-Q4_K_XL', 'Q4_K_M',
+      'Q4_K_S', 'UD-IQ4_NL', 'IQ4_XS', 'UD-Q3_K_XL',
+      'Q3_K_M', 'IQ3_M', 'UD-Q2_K_XL', 'Q2_K',
+      'UD-IQ3_XXS', 'UD-IQ2_M', 'IQ2_XS', 'UD-IQ2_XXS',
+      'UD-IQ1_M', 'UD-IQ1_S'
+    ];
+    const base = readState();
+
+    for (const q of qualityOrder) {
+      const m = calculateMemory({ ...base, quantType: q, ngl: base.nLayers, kvTypeK: 'q8_0', kvTypeV: 'q8_0', noKvOffload: false, moeCpuExperts: false, moeCacheMib: 0, moeCacheCpuShare: 0 });
+      if (!m.vramOom && !m.ramOom) {
+        $('quantType').value = q;
+        autoOptimizeParams();
+        return;
+      }
+    }
+    // Fallback: pick highest quality quant that fits in RAM with hybrid/CPU offload
+    for (const q of qualityOrder) {
+      const m = calculateMemory({ ...base, quantType: q, ngl: 0, kvTypeK: 'q8_0', kvTypeV: 'q8_0', noKvOffload: true, moeCpuExperts: false, moeCacheMib: 0, moeCacheCpuShare: 0 });
+      if (!m.ramOom) {
+        $('quantType').value = q;
+        autoOptimizeParams();
+        return;
+      }
+    }
+    $('quantType').value = 'UD-IQ2_XXS';
+    autoOptimizeParams();
+  }
+
+  // === EVENT LISTENERS ===
+  $('hwPreset').addEventListener('change', e => {
+    const p = HW_PRESETS[e.target.value];
+    if (!p) return;
+    $('gpuBackend').value = p.backend;
+    $('gpuCount').value = p.gpuCount;
+    $('vramPerGpu').value = p.vramPerGpu;
+    $('vramBw').value = p.vramBw;
+    $('ramTotal').value = p.ramTotal;
+    $('ramBw').value = p.ramBw;
+    $('cpuCores').value = p.cores;
+    $('cpuThreads').value = p.threads;
+    $('vramReserve').value = p.vramRes;
+    $('ramReserve').value = p.ramRes;
+    $('unifiedMemory').checked = p.unified;
+    autoOptimizeParams();
+  });
+
+  $('modelPreset').addEventListener('change', e => {
+    const p = MODEL_PRESETS[e.target.value];
+    if (!p) {
+      activeKvRatio = 1.0;
+      activeTiedEmb = false;
+      updateAll();
+      return;
+    }
+    activeKvRatio = p.kvRatio || 1.0;
+    activeTiedEmb = !!p.tied;
+    $('paramsB').value = p.paramsB;
+    $('nLayers').value = p.layers;
+    $('dModel').value = p.dModel;
+    $('nHeads').value = p.nHeads;
+    $('nKvHeads').value = p.nKvHeads;
+    $('headDim').value = p.headDim;
+    $('vocabSize').value = p.vocab;
+    $('archType').value = p.arch;
+    $('activeParamsB').value = p.activeB;
+    $('moeExpertShare').value = p.moeShare || 82;
+
+    const isMoe = p.arch === 'moe';
+    $('moeActiveGroup').style.display = isMoe ? 'flex' : 'none';
+    $('moeRatioGroup').style.display = isMoe ? 'flex' : 'none';
+    $('moeOffloadRow').style.display = isMoe ? 'block' : 'none';
+    $('moeCpuExperts').checked = false;
+
+    $('ngl').max = p.layers;
+    $('ngl').value = p.layers;
+    $('nCpuMoe').max = p.layers;
+    $('nCpuMoe').value = p.layers;
+
+    // Auto-configure mmproj / PLE for models with native support (MTP stays disabled by default)
+    const isQwen4 = e.target.value === 'qwen4_35b_a3b';
+    $('useMtp').checked = false;
+    $('mtpDraftMaxGroup').style.display = 'none';
+    $('useMmproj').checked = isQwen4;
+    $('pleCpu').checked = isQwen4;
+    $('lazyMode').value = isQwen4 ? 'on' : 'auto';
+    $('mmprojSizeGroup').style.display = isQwen4 ? 'flex' : 'none';
+    $('mmprojOffloadGroup').style.display = isQwen4 ? 'flex' : 'none';
+
+    autoOptimizeParams();
+  });
+
+  $('ctxSizeK').addEventListener('input', () => {
+    $('fitCtxK').value = $('ctxSizeK').value;
+  });
+  $('ctxSizeK').addEventListener('change', () => {
+    $('fitCtxK').value = $('ctxSizeK').value;
+  });
+
+  $('fitMode').addEventListener('change', e => {
+    const show = e.target.checked;
+    $('fitTargetGroup').style.display = show ? 'flex' : 'none';
+    $('fitCtxGroup').style.display = show ? 'flex' : 'none';
+    updateAll();
+  });
+
+  $('useMtp').addEventListener('change', e => {
+    $('mtpDraftMaxGroup').style.display = e.target.checked ? 'flex' : 'none';
+    updateAll();
+  });
+
+  $('useMmproj').addEventListener('change', e => {
+    const show = e.target.checked;
+    $('mmprojSizeGroup').style.display = show ? 'flex' : 'none';
+    $('mmprojOffloadGroup').style.display = show ? 'flex' : 'none';
+    updateAll();
+  });
+
+  $('moeCpuExperts').addEventListener('change', e => {
+    const show = e.target.checked && $('archType').value === 'moe';
+    $('nCpuMoeGroup').style.display = show ? 'flex' : 'none';
+    $('moeCacheMibGroup').style.display = show ? 'flex' : 'none';
+    $('moeCacheShareGroup').style.display = show ? 'flex' : 'none';
+    if (show) {
+      const s = readState();
+      if (getNum('moeCacheMib', 0) === 0 && !s.unified && s.gpuCount > 0) {
+        let maxNgl = 0;
+        for (let k = s.nLayers; k >= 0; k--) {
+          if (!calculateMemory({ ...s, ngl: k, moeCacheMib: 0 }).vramOom) {
+            maxNgl = k;
+            break;
+          }
+        }
+        const m = calculateMemory({ ...s, ngl: maxNgl, moeCacheMib: 0 });
+        const freeVramGB = Math.max(0, m.vramAvail - m.vramUsedModelGB);
+        const safeCacheGB = Math.max(0, Math.min(freeVramGB - 0.5, freeVramGB * 0.92));
+        const maxUsefulMib = Math.round(m.ramLayerWeightsGB * 1024);
+        const recMib = Math.min(maxUsefulMib, Math.floor((safeCacheGB * 1024) / 64) * 64);
+        $('moeCacheMib').value = Math.max(0, recMib);
+      }
+    }
+    updateAll(e);
+  });
+
+  $('archType').addEventListener('change', e => {
+    const isMoe = e.target.value === 'moe';
+    $('moeActiveGroup').style.display = isMoe ? 'flex' : 'none';
+    $('moeRatioGroup').style.display = isMoe ? 'flex' : 'none';
+    $('moeOffloadRow').style.display = isMoe ? 'block' : 'none';
+    const showCache = isMoe && $('moeCpuExperts').checked;
+    $('nCpuMoeGroup').style.display = showCache ? 'flex' : 'none';
+    $('moeCacheMibGroup').style.display = showCache ? 'flex' : 'none';
+    $('moeCacheShareGroup').style.display = showCache ? 'flex' : 'none';
+    updateAll();
+  });
+
+  // Reset hardware/model presets to 'custom' on manual field edit
+  document.querySelectorAll('#tab-hw input, #tab-hw select').forEach(el => {
+    if (el.id === 'hwPreset') return;
+    el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => {
+      $('hwPreset').value = 'custom';
+    });
+  });
+  document.querySelectorAll('#tab-model input, #tab-model select').forEach(el => {
+    if (el.id === 'modelPreset') return;
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      $('modelPreset').value = 'custom';
+      if (el.id === 'archType' && el.value === 'dense') {
+        activeKvRatio = 1.0;
+      }
+      if (el.id === 'vocabSize' || el.id === 'dModel') {
+        activeTiedEmb = false;
+      }
+    });
+  });
+
+  // Bind all inputs to live update without duplicate input+change firing
+  document.querySelectorAll('input, select').forEach(el => {
+    if (el.id === 'hwPreset' || el.id === 'modelPreset' || el.id === 'fileImportCfg') return;
+    if (el.tagName === 'SELECT' || el.type === 'checkbox') {
+      el.addEventListener('change', updateAll);
+    } else {
+      el.addEventListener('input', updateAll);
+    }
+  });
+
+  $('btnAutoOptimize').addEventListener('click', autoOptimizeParams);
+  $('btnAutoQuant').addEventListener('click', autoPickQuant);
+
+  document.querySelectorAll('.input-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.input-tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const target = btn.dataset.tab;
+      ['tab-hw', 'tab-model', 'tab-infer', 'tab-sampling'].forEach(id => {
+        $(id).classList.toggle('hidden', id !== target);
+      });
+    });
+  });
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeBin = btn.dataset.bin;
+      updateAll();
+    });
+  });
+
+  $('btnCopyCmd').addEventListener('click', () => {
+    const text = $('cliOutput').textContent;
+    const btn = $('btnCopyCmd');
+    const showCopied = () => {
+      const old = btn.textContent;
+      btn.textContent = '✅ Скопировано!';
+      setTimeout(() => btn.textContent = old, 1500);
+    };
+    const fallbackCopy = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showCopied(); } catch (_) {}
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(showCopied).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  });
+
+  // === EXPORT / IMPORT CONFIG ===
+  $('btnExportCfg').addEventListener('click', () => {
+    const cfg = { version: 1, activeBin, fields: {} };
+    document.querySelectorAll('.inputs-col input[id], .inputs-col select[id]').forEach(el => {
+      cfg.fields[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+    const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `llamacpp-${$('modelPreset').value}-${$('quantType').value}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  $('btnImportCfg').addEventListener('click', () => {
+    $('fileImportCfg').value = '';
+    $('fileImportCfg').click();
+  });
+
+  $('fileImportCfg').addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const cfg = JSON.parse(reader.result);
+        const fields = cfg.fields || cfg;
+        if (fields.nLayers) {
+          $('ngl').max = fields.nLayers;
+          $('nCpuMoe').max = fields.nLayers;
+        }
+        Object.entries(fields).forEach(([id, val]) => {
+          const el = $(id);
+          if (!el) return;
+          if (el.type === 'checkbox') el.checked = Boolean(val);
+          else el.value = val;
+        });
+        if (cfg.activeBin === 'llama-server' || cfg.activeBin === 'llama-cli') {
+          activeBin = cfg.activeBin;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.bin === activeBin);
+          });
+        }
+        const presetCfg = fields.modelPreset && MODEL_PRESETS[fields.modelPreset];
+        activeKvRatio = presetCfg && presetCfg.kvRatio ? presetCfg.kvRatio : 1.0;
+        activeTiedEmb = !!(presetCfg && presetCfg.tied);
+        // Sync conditional UI groups
+        const isMoe = $('archType').value === 'moe';
+        $('moeActiveGroup').style.display = isMoe ? 'flex' : 'none';
+        $('moeRatioGroup').style.display = isMoe ? 'flex' : 'none';
+        $('moeOffloadRow').style.display = isMoe ? 'block' : 'none';
+        const showCache = isMoe && $('moeCpuExperts').checked;
+        $('nCpuMoeGroup').style.display = showCache ? 'flex' : 'none';
+        $('moeCacheMibGroup').style.display = showCache ? 'flex' : 'none';
+        $('moeCacheShareGroup').style.display = showCache ? 'flex' : 'none';
+        const showMtp = $('useMtp').checked;
+        $('mtpDraftMaxGroup').style.display = showMtp ? 'flex' : 'none';
+        const showMm = $('useMmproj').checked;
+        $('mmprojSizeGroup').style.display = showMm ? 'flex' : 'none';
+        $('mmprojOffloadGroup').style.display = showMm ? 'flex' : 'none';
+        const showFit = $('fitMode').checked;
+        $('fitTargetGroup').style.display = showFit ? 'flex' : 'none';
+        $('fitCtxGroup').style.display = showFit ? 'flex' : 'none';
+
+        updateAll();
+      } catch (err) {
+        alert('Не удалось прочитать файл конфигурации: ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // Initial run
+  autoOptimizeParams();
+})();
+</script>
+</body>
+</html>
