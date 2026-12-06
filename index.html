@@ -32,6 +32,63 @@
       --danger: #ef4444;
       --warning: #f59e0b;
       --success: #10b981;
+      --bg-free: #1e293b;
+    }
+
+    [data-theme="light"] {
+      --bg-app: #f1f5f9;
+      --bg-panel: #ffffff;
+      --bg-card: #f8fafc;
+      --bg-input: #ffffff;
+      --border: #cbd5e1;
+      --border-focus: #2563eb;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --bg-free: #94a3b8;
+    }
+
+    [data-theme="light"] header {
+      background: linear-gradient(180deg, #ffffff 0%, var(--bg-app) 100%);
+    }
+
+    [data-theme="light"] .btn:hover {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+    }
+
+    [data-theme="light"] .input-tab-btn.active {
+      background: rgba(37, 99, 235, 0.1);
+      color: #1d4ed8;
+    }
+
+    [data-theme="light"] .cli-box {
+      background: #f8fafc;
+      color: #1e293b;
+    }
+
+    [data-theme="light"] .cli-flag { color: #1d4ed8; }
+    [data-theme="light"] .cli-val { color: #047857; }
+    [data-theme="light"] .cli-bin { color: #be185d; }
+
+    [data-theme="light"] .badge {
+      background: rgba(37, 99, 235, 0.1);
+      color: #1d4ed8;
+    }
+
+    [data-theme="light"] .badge-success {
+      background: rgba(16, 185, 129, 0.12);
+      color: #047857;
+    }
+
+    [data-theme="light"] .badge-warn {
+      background: rgba(245, 158, 11, 0.14);
+      color: #b45309;
+    }
+
+    [data-theme="light"] .badge-danger {
+      background: rgba(239, 68, 68, 0.12);
+      color: #b91c1c;
     }
 
     * {
@@ -820,6 +877,9 @@
       </button>
       <button class="btn" id="btnImportCfg" title="Загрузить параметры из JSON-файла">
         📂 Загрузить
+      </button>
+      <button class="btn" id="btnThemeToggle" title="Переключить тему (Светлая / Темная)" aria-label="Переключить тему">
+        ☀️
       </button>
       <input type="file" id="fileImportCfg" accept=".json,application/json" style="display:none;" />
     </div>
@@ -2226,7 +2286,7 @@
         { label: 'Кэш промптов', val: m.ramPromptCacheGB, color: '#38bdf8' },
         { label: 'Движок llama.cpp', val: m.ramEngineGB, color: '#64748b' },
         { label: 'Резерв ОС', val: s.ramReserve, color: 'var(--ram-os)' },
-        { label: 'Свободно', val: freeUnified, color: '#1e293b' }
+        { label: 'Свободно', val: freeUnified, color: 'var(--bg-free)' }
       ], s.totalRam, m.ramOom);
       $('ramSection').classList.add('hidden');
     } else {
@@ -2245,7 +2305,7 @@
         { label: 'KV-кэш', val: m.vramKvGB, color: 'var(--vram-kv)' },
         { label: 'Compute-буфер', val: m.vramComputeGB, color: 'var(--vram-compute)' },
         { label: s.fitMode ? 'Драйвер + Запас (--fit-target)' : 'CUDA/Драйвер + Резерв ОС', val: m.vramOverheadGB + m.effectiveVramReserve, color: 'var(--vram-overhead)' },
-        { label: 'Свободно', val: vramFree, color: '#1e293b' }
+        { label: 'Свободно', val: vramFree, color: 'var(--bg-free)' }
       ], s.totalVram, m.vramOom);
 
       const ramUsedTotal = m.ramUsedModelGB + s.ramReserve;
@@ -2260,7 +2320,7 @@
         { label: 'Кэш промптов', val: m.ramPromptCacheGB, color: '#38bdf8' },
         { label: 'Движок llama.cpp', val: m.ramEngineGB, color: '#64748b' },
         { label: 'Резерв ОС', val: s.ramReserve, color: 'var(--ram-os)' },
-        { label: 'Свободно', val: ramFree, color: '#1e293b' }
+        { label: 'Свободно', val: ramFree, color: 'var(--bg-free)' }
       ], s.totalRam, m.ramOom);
     }
 
@@ -2717,6 +2777,19 @@
       }
     };
     reader.readAsText(file);
+  });
+
+  // === THEME TOGGLE ===
+  const applyTheme = theme => {
+    document.documentElement.dataset.theme = theme;
+    $('btnThemeToggle').textContent = theme === 'light' ? '🌙' : '☀️';
+    try { localStorage.setItem('llm_calc_theme', theme); } catch (_) {}
+  };
+  let savedTheme = 'dark';
+  try { savedTheme = localStorage.getItem('llm_calc_theme') || 'dark'; } catch (_) {}
+  applyTheme(savedTheme);
+  $('btnThemeToggle').addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
   });
 
   // Initial run
